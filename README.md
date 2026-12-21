@@ -1,6 +1,6 @@
 # JQuanta Common
 
-**What all subjects of [Learn and play with science, in Java](https://markhm.github.io/) share.** Every class works in three steps: create it, add points, show it.
+**What all subjects of [Learn and play with science, in Java](https://jquanta.dev/) share.** Every class works in three steps: create it, add points, show it.
 
 | Class | What it shows |
 |---|---|
@@ -12,7 +12,7 @@
 
 They are in the package `jquanta.common.charts`. `jquanta.common.Rounded` shows a quantity with three digits.
 
-- **Used by:** Stevin Physics, Van 't Hoff Chemistry, Van Leeuwenhoek Biology and Huygens Maths. A change here is a change for all of them, so test them all.
+- **Used by:** JQuanta Physics, JQuanta Chemistry, JQuanta Biology and JQuanta Maths. A change here is a change for all of them, so test them all.
 - **To try a change in a subject:** `mvn install` puts this library on your own computer, where the subjects find it.
 - **You need:** Java 25 or newer, and Maven. It uses DJUnits and JFreeChart.
 - **The map of the Earth** is the [Blue Marble](https://commons.wikimedia.org/wiki/File:Whole_world_-_land_and_oceans.jpg) of NASA Earth Observatory, made smaller. It is in the public domain.
