@@ -11,3 +11,6 @@ target/
 # macOS and draw.io
 .DS_Store
 .$*.bkp
+
+# Your own secrets, such as a Mapbox token
+.env

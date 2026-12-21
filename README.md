@@ -16,6 +16,43 @@ Every class works in three steps: create it, add points, show it.
 
 They are in the package `jquanta.common.charts`.
 
+## Maps
+
+`SimpleMap` works in the same way: create it, add your lines, show it.
+
+```java
+GeoCorridor dike = GeoCorridor.fromResource("/routes/afsluitdijk.csv");
+
+SimpleMap map = new SimpleMap("The Afsluitdijk");
+map.addCorridor("The dike", dike);
+map.addBuffer("Less than 2 km from the dike", dike, new Length(2, Length.Unit.km));
+map.addInfo("Length", Rounded.text(dike.length(), Length.Unit.km));
+map.show();
+```
+
+| Class | What it does |
+|---|---|
+| `SimpleMap` | A window with a map, your lines and zones, and a panel with information if you want one |
+| `GeoCorridor` | A route on the Earth: how long is it, and how far away is a place? |
+| `GeoPlace` | One place on the Earth, with its latitude and longitude |
+
+They are in the package `jquanta.common.maps`, and come with the next version, 0.2.0. `MapExample`, between the tests, is the program above. Run it from your editor, or with:
+
+```
+mvn test-compile exec:java -Dexec.classpathScope=test \
+    -Dexec.mainClass=jquanta.common.maps.MapExample
+```
+
+**Look around:** drag the map. Zoom with the wheel of your mouse, a double click, or + and -. The arrows work too. Press 0 to see everything again.
+
+**Which map?** You see OpenStreetMap, and you need nothing for it. Do you prefer Mapbox Outdoors? Then you need your own token, which is a kind of password. Copy `.env.example` to `.env` and paste your token in it. `SimpleMap` looks for it in this order:
+
+1. The environment variable `MAPBOX_ACCESS_TOKEN`
+2. The file `.env` in the folder where your program runs
+3. The file `.env` in a folder above it. So one file can serve all your projects
+
+Keep your token out of git, and don't put it in `src/main/resources`: everything in there becomes a part of your program, and everybody who gets your program can read it.
+
 ## Numbers
 
 | Class | What it does |
@@ -42,7 +79,10 @@ As long as the version begins with 0, a next version can still change how you us
 
 - **Used by:** JQuanta Physics, JQuanta Chemistry, JQuanta Biology and JQuanta Maths. A change here is a change for all of them, so test them all.
 - **To try a change in a subject:** `mvn install` puts this library on your own computer, where the subjects find it.
-- **You need:** Java 25 or newer, and Maven. It uses DJUnits and JFreeChart.
+- **You need:** Java 25 or newer, and Maven. It uses DJUnits, JFreeChart and JXMapViewer2.
 - **The map of the Earth** is the [Blue Marble](https://commons.wikimedia.org/wiki/File:Whole_world_-_land_and_oceans.jpg) of NASA Earth Observatory, made smaller. It is in the public domain.
+
+- **The maps** are © [Mapbox](https://www.mapbox.com/about/maps/) and © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). These names have to stay on the map. The Mapbox logo belongs to Mapbox.
+- **[JXMapViewer2](https://github.com/msteiger/jxmapviewer2)** moves and zooms the map. It has its own license, the LGPL. We use it as it is, as a separate library.
 
 Free to use, change and share under the [BSD 3-Clause license](LICENSE).

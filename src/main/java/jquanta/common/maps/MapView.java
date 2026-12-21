@@ -1,0 +1,217 @@
+package jquanta.common.maps;
+
+import org.jxmapviewer.JXMapViewer;
+import org.jxmapviewer.cache.LocalCache;
+import org.jxmapviewer.input.PanMouseInputListener;
+import org.jxmapviewer.viewer.DefaultTileFactory;
+import org.jxmapviewer.viewer.GeoPosition;
+import org.jxmapviewer.viewer.Tile;
+import org.jxmapviewer.viewer.TileFactoryInfo;
+
+import java.awt.*;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseWheelEvent;
+import java.awt.geom.AffineTransform;
+import java.awt.geom.Path2D;
+import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
+import java.awt.image.BufferedImage;
+import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+/**
+ * The map itself, without anything around it: the tiles, and the lines and zones on top of them. You can drag it, and
+ * zoom with the wheel or a double click.
+ *
+ * JXMapViewer2 does the hard part. The zoom level 0 is the closest one, and a larger number is farther away.
+ */
+class MapView extends JXMapViewer {
+
+    /** JXMapViewer2 writes a page of text for every tile that doesn't come. Our own window has a clear message. */
+    private static final Logger QUIET = Logger.getLogger("org.jxmapviewer");
+
+    static {
+        QUIET.setLevel(Level.OFF);
+    }
+
+    /** Something to draw. The shape is in the coordinates of Mercator, and a zone is filled. */
+    record Layer(String name, Path2D shape, Color color, boolean zone) {
+    }
+
+    /** With this border, nothing is under the texts and the buttons. */
+    private static final int BORDER = 60;
+    /** Don't start closer than this. Otherwise you see one street, and don't know where you are. */
+    private static final int CLOSEST_START = 3;
+    private static final Color EMPTY = new Color(0xEEECE8);
+
+    private final List<Layer> layers;
+    private double wheel;
+    private long lastWheelZoom;
+
+    MapView(List<Layer> layers) {
+        this.layers = layers;
+        setBackground(EMPTY);
+        setOverlayPainter((graphics, _, _, _) -> drawLayers(graphics));
+
+        PanMouseInputListener drag = new PanMouseInputListener(this);
+        addMouseListener(drag);
+        addMouseMotionListener(drag);
+        MouseAdapter zoom = new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent event) {
+                if (event.getClickCount() == 2 && event.getButton() == MouseEvent.BUTTON1) {
+                    zoom(-1, event.getPoint());
+                }
+            }
+
+            @Override
+            public void mouseWheelMoved(MouseWheelEvent event) {
+                turnWheel(event);
+            }
+        };
+        addMouseListener(zoom);
+        addMouseWheelListener(zoom);
+    }
+
+    /** Shows the map of this source. You keep looking at the same place. */
+    void show(MapSource source, LocalCache tiles) {
+        TileFactoryInfo info = source.info();
+        boolean first = getTileFactory().getInfo().getMaximumZoomLevel() != MapSource.FARTHEST;
+        info.setDefaultZoomLevel(first ? MapSource.FARTHEST : getZoom());
+        DefaultTileFactory factory = new DefaultTileFactory(info);
+        factory.setLocalCache(tiles);
+        setTileFactory(factory);
+    }
+
+    /** Goes to the place where all layers fit. Without layers, it shows the whole world. */
+    void fit() {
+        Rectangle2D all = layers.stream().map(layer -> layer.shape().getBounds2D())
+                .reduce(Rectangle2D::createUnion).orElse(new Rectangle2D.Double(0, 0.1, 1, 0.8));
+        int zoom = CLOSEST_START;
+        while (zoom < MapSource.FARTHEST && (all.getWidth() * world(zoom) > getWidth() - 2 * BORDER
+                || all.getHeight() * world(zoom) > getHeight() - 2 * BORDER)) {
+            zoom++;
+        }
+        setZoom(zoom);
+        setCenter(new Point2D.Double(all.getCenterX() * world(zoom), all.getCenterY() * world(zoom)));
+    }
+
+    /** How many pixels wide the whole world is. */
+    private static double world(int zoom) {
+        return MapSource.LARGEST_WORLD >> zoom;
+    }
+
+    void zoom(int steps) {
+        zoom(steps, new Point(getWidth() / 2, getHeight() / 2));
+    }
+
+    /** Zooms, while the place under the mouse stays where it is. */
+    private void zoom(int steps, Point mouse) {
+        int zoom = Math.clamp(getZoom() + steps, 0, MapSource.FARTHEST);
+        double factor = world(zoom) / world(getZoom());
+        double right = mouse.x - getWidth() / 2.0;
+        double down = mouse.y - getHeight() / 2.0;
+        double x = (getCenter().getX() + right) * factor - right;
+        double y = (getCenter().getY() + down) * factor - down;
+        setZoom(zoom);
+        setCenter(new Point2D.Double(x, y));
+    }
+
+    /** A trackpad sends many small steps. Together they have to be one whole step, and not too many after each other. */
+    private void turnWheel(MouseWheelEvent event) {
+        wheel += event.getPreciseWheelRotation();
+        if (Math.abs(wheel) >= 1 && event.getWhen() - lastWheelZoom > 120) {
+            zoom(wheel > 0 ? 1 : -1, event.getPoint());
+            wheel = 0;
+            lastWheelZoom = event.getWhen();
+        }
+    }
+
+    /** Moves your view. One step is a quarter of the window. */
+    void pan(int right, int down) {
+        setCenter(new Point2D.Double(getCenter().getX() + right * getWidth() / 4.0, getCenter().getY() + down * getHeight() / 4.0));
+    }
+
+    /** The place in the middle. */
+    GeoPlace place() {
+        GeoPosition middle = getCenterPosition();
+        return new GeoPlace(Math.clamp(middle.getLatitude(), -90, 90), Math.IEEEremainder(middle.getLongitude(), 360));
+    }
+
+    /**
+     * Draws the tiles. The tiles of Mapbox have twice as many pixels as their size on the screen, so they are sharp on a
+     * good screen. JXMapViewer2 itself would draw them twice as large.
+     */
+    @Override
+    protected void drawMapTiles(Graphics graphics, int zoom, Rectangle view) {
+        Graphics2D g = (Graphics2D) graphics.create();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        int size = getTileFactory().getTileSize(zoom);
+        int rows = getTileFactory().getMapSize(zoom).height;
+        for (int row = Math.max(0, Math.floorDiv(view.y, size)); row < rows && row * size < view.y + view.height; row++) {
+            for (int column = Math.floorDiv(view.x, size); column * size < view.x + view.width; column++) {
+                Rectangle place = new Rectangle(column * size - view.x, row * size - view.y, size, size);
+                if (place.intersects(graphics.getClipBounds())) {
+                    drawTile(g, column, row, zoom, place);
+                }
+            }
+        }
+        g.dispose();
+    }
+
+    private void drawTile(Graphics2D graphics, int column, int row, int zoom, Rectangle place) {
+        BufferedImage image = image(column, row, zoom);
+        if (image != null) {
+            graphics.drawImage(image, place.x, place.y, place.width, place.height, null);
+        } else if (zoom < MapSource.FARTHEST) {
+            // As long as the tile isn't there, a quarter of the tile that is one step farther away is better than nothing
+            BufferedImage farther = image(Math.floorDiv(column, 2), row / 2, zoom + 1);
+            if (farther != null) {
+                int half = farther.getWidth() / 2;
+                int left = Math.floorMod(column, 2) * half;
+                int top = row % 2 * half;
+                graphics.drawImage(farther, place.x, place.y, place.x + place.width, place.y + place.height,
+                        left, top, left + half, top + half, null);
+            }
+        }
+    }
+
+    private BufferedImage image(int column, int row, int zoom) {
+        // The world repeats itself, to the left and to the right
+        Tile tile = getTileFactory().getTile(Math.floorMod(column, getTileFactory().getMapSize(zoom).width), row, zoom);
+        return tile.isLoaded() ? tile.getImage() : null;
+    }
+
+    private void drawLayers(Graphics2D graphics) {
+        Graphics2D g = (Graphics2D) graphics.create();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+        Rectangle view = getViewportBounds();
+        double world = world(getZoom());
+        // The world repeats itself, so a line can be visible one world to the left or to the right
+        for (int shift = -1; shift <= 1; shift++) {
+            AffineTransform toScreen = new AffineTransform(world, 0, 0, world, shift * world - view.x, -view.y);
+            for (Layer layer : layers) {
+                Shape shape = toScreen.createTransformedShape(layer.shape());
+                if (layer.zone()) {
+                    g.setColor(withAlpha(layer.color(), 90));
+                    g.fill(shape);
+                } else {
+                    g.setColor(withAlpha(Color.WHITE, 220));
+                    g.setStroke(new BasicStroke(7, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                    g.draw(shape);
+                    g.setColor(layer.color());
+                    g.setStroke(new BasicStroke(4, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                    g.draw(shape);
+                }
+            }
+        }
+        g.dispose();
+    }
+
+    static Color withAlpha(Color color, int alpha) {
+        return new Color(color.getRed(), color.getGreen(), color.getBlue(), alpha);
+    }
+}
