@@ -1,0 +1,10 @@
+# Codecov shows how much of the code the tests run. That number is
+# information: a lower one never stops a change.
+coverage:
+  status:
+    project:
+      default:
+        informational: true
+    patch:
+      default:
+        informational: true

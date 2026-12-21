@@ -11,6 +11,9 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -19,3 +22,7 @@ jobs:
           java-version: 25
           cache: maven
       - run: mvn -B verify
+      - uses: codecov/codecov-action@v7
+        with:
+          # GitHub tells Codecov who we are, so no Codecov token is needed
+          use_oidc: true
