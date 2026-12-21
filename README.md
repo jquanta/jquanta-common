@@ -1,6 +1,10 @@
 # JQuanta Common
 
-**What all subjects of [Learn and play with science, in Java](https://jquanta.dev/) share.** Every class works in three steps: create it, add points, show it.
+**What all subjects of [Learn and play with science, in Java](https://jquanta.dev/) share.**
+
+## Charts and drawings
+
+Every class works in three steps: create it, add points, show it.
 
 | Class | What it shows |
 |---|---|
@@ -10,7 +14,19 @@
 | `Animation3D` | Things that move in three directions |
 | `SimpleDrawing` | Shapes, without axes |
 
-They are in the package `jquanta.common.charts`. `jquanta.common.Rounded` shows a quantity with three digits.
+They are in the package `jquanta.common.charts`.
+
+## Numbers
+
+| Class | What it does |
+|---|---|
+| `Probability` | A chance between 0 and 1. Nothing else is possible |
+| `Fraction` | An exact number: 1/10 + 2/10 is exactly 3/10 |
+| `Rounded` | Shows a quantity with three digits, such as 9.84 m |
+
+They are in the package `jquanta.common`.
+
+## Use it
 
 To use them in your own program, add this to the `pom.xml` of your project:
 
