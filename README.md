@@ -1,6 +1,6 @@
 # JQuanta Common
 
-**What all subjects of [Learn and play with science, in Java](https://jquanta.dev/) share.**
+**What all subjects of [Learn and play with science, in Java](https://jquanta.dev/) share.** [The architecture](https://jquanta.dev/docs/architecture.html) shows where it fits.
 
 ## Charts and drawings
 
@@ -24,7 +24,7 @@ They are in the package `jquanta.common.charts`.
 | `Fraction` | An exact number: 1/10 + 2/10 is exactly 3/10 |
 | `Rounded` | Shows a quantity with three digits, such as 9.84 m |
 
-They are in the package `jquanta.common`.
+They are in the package `jquanta.common`. `Probability` and `Fraction` are new: they come with the next version, 0.2.0.
 
 ## Use it
 
