@@ -51,6 +51,8 @@ mvn test-compile exec:java -Dexec.classpathScope=test \
 2. The file `.env` in the folder where your program runs
 3. The file `.env` in a folder above it. So one file can serve all your projects
 
+It never looks in the folders inside it. An editor often runs your program in the folder that you opened, so that is the best place for `.env`.
+
 Keep your token out of git, and don't put it in `src/main/resources`: everything in there becomes a part of your program, and everybody who gets your program can read it.
 
 ## Numbers
