@@ -9,7 +9,7 @@
 
     <name>JQuanta Common</name>
     <description>Charts, animations and drawings in three steps, for quantities that know their units.</description>
-    <url>https://github.com/markhm/jquanta-common</url>
+    <url>https://github.com/jquanta/common</url>
 
     <licenses>
         <license>
@@ -27,8 +27,8 @@
     </developers>
 
     <scm>
-        <url>https://github.com/markhm/jquanta-common</url>
-        <connection>scm:git:https://github.com/markhm/jquanta-common.git</connection>
+        <url>https://github.com/jquanta/common</url>
+        <connection>scm:git:https://github.com/jquanta/common.git</connection>
     </scm>
 
     <properties>
