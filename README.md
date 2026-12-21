@@ -12,6 +12,18 @@
 
 They are in the package `jquanta.common.charts`. `jquanta.common.Rounded` shows a quantity with three digits.
 
+To use them in your own program, add this to the `pom.xml` of your project:
+
+```xml
+<dependency>
+    <groupId>dev.jquanta</groupId>
+    <artifactId>jquanta-common</artifactId>
+    <version>0.1.0</version>
+</dependency>
+```
+
+As long as the version begins with 0, a next version can still change how you use these classes.
+
 - **Used by:** JQuanta Physics, JQuanta Chemistry, JQuanta Biology and JQuanta Maths. A change here is a change for all of them, so test them all.
 - **To try a change in a subject:** `mvn install` puts this library on your own computer, where the subjects find it.
 - **You need:** Java 25 or newer, and Maven. It uses DJUnits and JFreeChart.
