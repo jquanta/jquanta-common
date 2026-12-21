@@ -1,0 +1,348 @@
+package jquanta.common.charts;
+
+import org.djunits.quantity.Duration;
+import org.djunits.quantity.Length;
+import org.junit.jupiter.api.Test;
+
+import java.awt.*;
+import java.awt.geom.Point2D;
+import java.awt.image.BufferedImage;
+import java.time.LocalDate;
+import java.util.Arrays;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+public class PlanetaryAnimationTest {
+
+    private static final int WIDTH = 1000;
+    private static final int HEIGHT = 700;
+
+    private final PlanetaryAnimation animation = new PlanetaryAnimation("test");
+
+    @Test
+    public void testBetweenTwoPoints() {
+        animation.addPoint("a", hours(1), km(10), km(0));
+        animation.addPoint("a", hours(2), km(20), km(-4));
+        animation.addPoint("a", hours(6), km(20), km(4));
+
+        assertPosition(10, 0, 0);
+        assertPosition(15, -2, 1.5);
+        assertPosition(20, 0, 4);
+        assertPosition(20, 4, 9);
+    }
+
+    @Test
+    public void testPlayingTime() {
+        animation.addPoint("a", hours(0), km(0), km(0));
+        animation.addPoint("a", hours(40), km(1), km(0));
+        long second = 1_000_000_000L;
+
+        assertEquals(20 * 3600, animation.secondsAfter(10 * second), 1e-6, "20 seconds for everything");
+        animation.setPlayingTime(new Duration(1, Duration.Unit.min));
+        assertEquals(20 * 3600, animation.secondsAfter(30 * second), 1e-6);
+        assertEquals(40 * 3600, animation.secondsAfter(90 * second), 1e-6, "it stops at the end");
+    }
+
+    @Test
+    public void testAKilometerIsEquallyLongInBothDirections() {
+        animation.addPoint("a", hours(0), km(-300), km(-5));
+        animation.addPoint("a", hours(1), km(800), km(5));
+
+        for (int width : new int[] {300, 1000, 3000}) {
+            PlanetaryAnimation.View view = animation.new View(width, HEIGHT, 0);
+            assertEquals(view.x(5000) - view.x(4000), view.y(4000) - view.y(5000), 1e-9);
+        }
+    }
+
+    @Test
+    public void testShowsTheWholeWayFromTheStart() {
+        throwAway();
+        PlanetaryAnimation.View start = animation.new View(WIDTH, HEIGHT, 0);
+        PlanetaryAnimation.View end = animation.new View(WIDTH, HEIGHT, animation.end());
+
+        assertTrue(isInside(start, animation.positionAt("fast", animation.end())));
+        assertEquals(start.x(0), end.x(0), 1e-9, "the camera stands still");
+    }
+
+    @Test
+    public void testFollowingNeverLosesABody() {
+        throwAway();
+        animation.followBodies();
+
+        for (int width : new int[] {300, 1000, 3000}) {
+            for (int i = 0; i <= 5000; i++) {
+                double seconds = animation.end() * i / 5000;
+                PlanetaryAnimation.View view = animation.new View(width, HEIGHT, seconds);
+                for (String name : new String[] {"planet", "moon", "fast"}) {
+                    Point2D place = view.pixel(animation.positionAt(name, seconds));
+                    assertTrue(place.getX() > 0 && place.getX() < width && place.getY() > 0 && place.getY() < HEIGHT,
+                            name + " at " + seconds + " s is at " + place + " in a window of " + width);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void testFollowingZoomsIn() {
+        throwAway();
+        double everything = animation.new View(WIDTH, HEIGHT, 0).radius("planet");
+        animation.followBodies();
+
+        assertTrue(animation.new View(WIDTH, HEIGHT, 0).radius("planet") > 2 * everything);
+    }
+
+    @Test
+    public void testRealSize() {
+        animation.addPoint("planet", hours(0), km(0), km(0));
+        animation.addPoint("satellite", hours(0), km(0), km(7000));
+        animation.addPoint("satellite", hours(1), km(0), km(-7000));
+        PlanetaryAnimation.View dots = animation.new View(WIDTH, HEIGHT, 0);
+        assertEquals(dots.radius("satellite"), dots.radius("planet"));
+
+        animation.setRadius("planet", km(6371));
+        PlanetaryAnimation.View view = animation.new View(WIDTH, HEIGHT, 0);
+        assertEquals(view.x(6_371_000) - view.x(0), view.radius("planet"), 1e-9);
+        assertTrue(view.y(7_000_000) < view.y(0) - view.radius("planet"), "the satellite is outside the planet");
+    }
+
+    @Test
+    public void testALargePlanetFitsInTheWindow() {
+        animation.addPoint("planet", hours(0), km(0), km(0));
+        animation.setRadius("planet", km(6371));
+
+        PlanetaryAnimation.View view = animation.new View(WIDTH, HEIGHT, 0);
+        assertTrue(view.radius("planet") < HEIGHT / 2.0);
+    }
+
+    @Test
+    public void testAxesOnlyIfYouWant() {
+        throwAway();
+        int[] without = pixels();
+        assertArrayEquals(without, pixels(), "two pictures of the same moment are the same");
+
+        animation.showAxes();
+        assertFalse(Arrays.equals(without, pixels()));
+    }
+
+    @Test
+    public void testTail() {
+        animation.addPoint("a", hours(0), km(0), km(0));
+        animation.addPoint("a", hours(100), km(100), km(0));
+        int[] wholeWay = pixels();
+        assertFalse(isDark(wholeWay, 20), "you see the whole way");
+
+        animation.setTail(hours(10));
+        int[] lastPart = pixels();
+        assertTrue(isDark(lastPart, 20), "you only see the last part");
+        assertFalse(isDark(lastPart, 48));
+    }
+
+    @Test
+    public void testSqueezedDistances() {
+        animation.squeezeDistances();
+        animation.addPoint("Sun", hours(0), km(0), km(0));
+        animation.addPoint("near", hours(0), km(100), km(0));
+        animation.addPoint("far", hours(0), km(0), km(-400));
+
+        Point2D sun = animation.placeAt("Sun", 0);
+        Point2D near = animation.placeAt("near", 0);
+        Point2D far = animation.placeAt("far", 0);
+        assertEquals(2, far.distance(sun) / near.distance(sun), 1e-9, "4 times as far looks 2 times as far");
+        assertEquals(0, near.getY(), 1e-9, "the direction stays the same");
+        assertEquals(0, far.getX(), 1e-9);
+    }
+
+    @Test
+    public void testSqueezedDistancesHaveNoRealSizes() {
+        animation.addPoint("a", hours(0), km(0), km(0));
+        animation.addPoint("b", hours(0), km(1000), km(0));
+        animation.setRadius("a", km(500));
+        double real = animation.new View(WIDTH, HEIGHT, 0).radius("a");
+        animation.squeezeDistances();
+
+        assertTrue(animation.new View(WIDTH, HEIGHT, 0).radius("a") < real / 5);
+    }
+
+    @Test
+    public void testAxesNeedRealDistances() {
+        animation.squeezeDistances();
+        assertThrows(IllegalStateException.class, () -> animation.showAxes());
+
+        PlanetaryAnimation other = new PlanetaryAnimation("test");
+        other.showAxes();
+        assertThrows(IllegalStateException.class, () -> other.squeezeDistances());
+    }
+
+    @Test
+    public void testRepeat() {
+        animation.addPoint("a", hours(0), km(0), km(0));
+        animation.addPoint("a", hours(40), km(1), km(0));
+        animation.repeat();
+
+        assertEquals(20 * 3600, animation.secondsAfter(10_000_000_000L), 1e-6);
+        assertEquals(10 * 3600, animation.secondsAfter(45_000_000_000L), 1e-6, "in the third time");
+    }
+
+    @Test
+    public void testDate() {
+        animation.setStartDate(LocalDate.of(2027, 12, 31));
+        double day = 24 * 3600;
+
+        assertEquals("31 December 2027", animation.dateText(0.9 * day, day));
+        assertEquals("1 January 2028", animation.dateText(day, day));
+        assertEquals("30 December 2027", animation.dateText(-0.1 * day, day));
+        assertEquals("January 2028", animation.dateText(day, 40 * day), "too quick to read the day");
+        assertEquals("2028", animation.dateText(day, 400 * day));
+    }
+
+    @Test
+    public void testTailBeforeTheStart() {
+        animation.addPoint("a", hours(-5), km(-5), km(3));
+        animation.addPoint("a", hours(0), km(0), km(0));
+        animation.addPoint("a", hours(5), km(5), km(3));
+
+        assertPosition(0, 0, 0);
+        assertEquals(0, animation.secondsAfter(0), 1e-9, "it starts at time 0");
+        int[] wholeWay = pixelsAt(0);
+        animation.setTail("a", hours(1));
+        assertFalse(Arrays.equals(wholeWay, pixelsAt(0)), "the part before the start is visible");
+    }
+
+    @Test
+    public void testOwnTail() {
+        throwAway();
+        double late = 0.9 * animation.end();
+        int[] wholeWay = pixelsAt(late);
+        animation.setTail("moon", hours(10));
+        int[] shortMoon = pixelsAt(late);
+        assertFalse(Arrays.equals(wholeWay, shortMoon));
+
+        animation.setTail("fast", hours(10));
+        int[] bothShort = pixelsAt(late);
+        assertFalse(Arrays.equals(shortMoon, bothShort), "the other one still had its whole way");
+
+        animation.setTail(hours(100));
+        assertArrayEquals(bothShort, pixelsAt(late), "the own tail is more important");
+    }
+
+    @Test
+    public void testColor() {
+        for (boolean before : new boolean[] {true, false}) {
+            PlanetaryAnimation sun = new PlanetaryAnimation("test");
+            if (before) {
+                sun.setColor("Sun", Color.RED);
+            }
+            sun.addPoint("Sun", hours(0), km(0), km(0));
+            if (!before) {
+                sun.setColor("Sun", Color.RED);
+            }
+            BufferedImage image = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+            sun.draw(image.createGraphics(), WIDTH, HEIGHT, 0);
+            Color middle = new Color(image.getRGB(WIDTH / 2, HEIGHT / 2));
+            assertTrue(middle.getRed() > 200 && middle.getRed() > middle.getBlue() + 50, "it is " + middle);
+        }
+    }
+
+    @Test
+    public void testUnitsOfTheClock() {
+        assertEquals(PlanetaryAnimation.Clock.SECONDS, PlanetaryAnimation.Clock.bestFor(100));
+        assertEquals(PlanetaryAnimation.Clock.MINUTES, PlanetaryAnimation.Clock.bestFor(92 * 60));
+        assertEquals(PlanetaryAnimation.Clock.HOURS, PlanetaryAnimation.Clock.bestFor(24 * 3600));
+        assertEquals(PlanetaryAnimation.Clock.DAYS, PlanetaryAnimation.Clock.bestFor(365 * 86_400));
+        assertEquals(PlanetaryAnimation.Clock.YEARS, PlanetaryAnimation.Clock.bestFor(1e9));
+        assertTrue(PlanetaryAnimation.Clock.MINUTES.text(92.4 * 60).startsWith("92.4 "));
+    }
+
+    @Test
+    public void testUnitsOfTheScale() {
+        double toTheSun = 149_597_870_700.0;
+
+        assertScale(PlanetaryAnimation.Distance.METER, "200 ", 200);
+        assertScale(PlanetaryAnimation.Distance.KILOMETER, "5,000 ", 5e6);
+        assertScale(PlanetaryAnimation.Distance.MILLION_KILOMETERS, "2 ", 2e9);
+        assertScale(PlanetaryAnimation.Distance.EARTH_TO_SUN, "0.5 ", 0.5 * toTheSun);
+        assertEquals(PlanetaryAnimation.Distance.EARTH_TO_SUN, PlanetaryAnimation.Distance.bestFor(toTheSun));
+    }
+
+    @Test
+    public void testEverythingInOnePlace() {
+        animation.addPoint("a", hours(0), km(0), km(0));
+        animation.addPoint("b", hours(0), km(0), km(0));
+        animation.addPoint("c", hours(0), km(0), km(0));
+        animation.showAxes();
+        animation.followBodies();
+
+        assertDoesNotThrow(this::pixels);
+    }
+
+    @Test
+    public void testTimeCannotGoBack() {
+        animation.addPoint("a", hours(2), km(1), km(1));
+        animation.addPoint("b", hours(0), km(1), km(1));
+
+        assertThrows(IllegalArgumentException.class, () -> animation.addPoint("a", hours(1), km(1), km(1)));
+    }
+
+    @Test
+    public void testNothingOrLess() {
+        for (double wrong : new double[] {0, -1, Double.NaN}) {
+            assertThrows(IllegalArgumentException.class, () -> animation.setPlayingTime(hours(wrong)));
+            assertThrows(IllegalArgumentException.class, () -> animation.setTail(hours(wrong)));
+            assertThrows(IllegalArgumentException.class, () -> animation.setTail("a", hours(wrong)));
+            assertThrows(IllegalArgumentException.class, () -> animation.setRadius("a", km(wrong)));
+        }
+        assertThrows(IllegalStateException.class, animation::show);
+    }
+
+    /** A planet, a moon that goes around it, and something that suddenly flies away. */
+    private void throwAway() {
+        animation.addPoint("planet", hours(0), km(0), km(0));
+        animation.setRadius("planet", km(5));
+        for (int i = 0; i <= 1000; i++) {
+            double angle = i / 10.0;
+            animation.addPoint("moon", hours(i), km(20 * Math.cos(angle)), km(20 * Math.sin(angle)));
+            animation.addPoint("fast", hours(i), km(i < 600 ? 10 : 10 + 3 * (i - 600)), km(0));
+        }
+    }
+
+    private void assertPosition(double x, double y, double hour) {
+        assertEquals(x * 1000, animation.positionAt("a", hour * 3600).getX(), 1e-6);
+        assertEquals(y * 1000, animation.positionAt("a", hour * 3600).getY(), 1e-6);
+    }
+
+    /** The picture halfway. */
+    private int[] pixels() {
+        return pixelsAt(animation.end() / 2);
+    }
+
+    private int[] pixelsAt(double seconds) {
+        BufferedImage image = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+        animation.draw(image.createGraphics(), WIDTH, HEIGHT, seconds);
+        return image.getRGB(0, 0, WIDTH, HEIGHT, null, 0, WIDTH);
+    }
+
+    /** If there is no line at this number of kilometers from the start. */
+    private boolean isDark(int[] pixels, double kilometers) {
+        PlanetaryAnimation.View view = animation.new View(WIDTH, HEIGHT, animation.end() / 2);
+        int pixel = pixels[(int) view.y(0) * WIDTH + (int) view.x(kilometers * 1000)];
+        return (pixel >> 16 & 0xFF) + (pixel >> 8 & 0xFF) + (pixel & 0xFF) < 70;
+    }
+
+    private static boolean isInside(PlanetaryAnimation.View view, Point2D position) {
+        Point2D place = view.pixel(position);
+        return place.getX() > 0 && place.getX() < WIDTH && place.getY() > 0 && place.getY() < HEIGHT;
+    }
+
+    private static void assertScale(PlanetaryAnimation.Distance unit, String number, double meters) {
+        assertEquals(unit, PlanetaryAnimation.Distance.bestFor(meters));
+        assertTrue(unit.text(meters).startsWith(number), unit.text(meters));
+    }
+
+    private static Duration hours(double hours) {
+        return new Duration(hours, Duration.Unit.h);
+    }
+
+    private static Length km(double kilometers) {
+        return new Length(kilometers, Length.Unit.km);
+    }
+}

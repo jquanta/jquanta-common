@@ -1,0 +1,352 @@
+package jquanta.common.charts;
+
+import org.djunits.quantity.Duration;
+import org.djunits.quantity.Length;
+
+import java.awt.*;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.Line2D;
+import java.awt.geom.Path2D;
+import java.awt.geom.Point2D;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import javax.swing.*;
+
+/**
+ * Shows how things move, in three steps: create it, add points, show it. It works like {@link SimpleChart}.
+ *
+ * <pre>
+ * SimpleAnimation animation = new SimpleAnimation("My animation");
+ * animation.addPoint("Name of the ball", time, height);
+ * animation.show();
+ * </pre>
+ *
+ * A second in your program takes a second on the screen. Every ball draws a thin line, with a mark at equal moments. So if
+ * the marks are further apart, the ball goes faster.
+ */
+public class SimpleAnimation {
+
+    private static final int MARGIN = 70;
+    private static final int BALL_RADIUS = 12;
+    private static final int MARK_RADIUS = 4;
+    private static final int MOST_MARKS = 15;
+    private static final int MOST_LINES = 8;
+    private static final int PIXELS_PER_LINE = 25;
+    private static final int MILLISECONDS_PER_PICTURE = 16;
+    private static final Color GROUND = new Color(0x5E9C5A);
+    private static final DecimalFormat NUMBER =
+            new DecimalFormat("0.######", DecimalFormatSymbols.getInstance(Locale.ENGLISH));
+
+    private final String title;
+    private final Map<String, List<Snapshot>> balls = new LinkedHashMap<>();
+    private boolean sideways;
+    private double pace = 1;
+
+    public SimpleAnimation(String title) {
+        this.title = title;
+    }
+
+    /**
+     * Adds a moment to the ball with this name, for something that only goes up or down. The first time you use a name, a
+     * new ball is created. The balls are next to each other, so you can compare them.
+     */
+    public void addPoint(String ballName, Duration time, Length height) {
+        add(ballName, new Snapshot(time.si, 0, height.si), false);
+    }
+
+    /**
+     * Adds a moment to the ball with this name, for something that also goes sideways. A meter is equally long in both
+     * directions, so you see the real shape of its path.
+     */
+    public void addPoint(String ballName, Duration time, Length distance, Length height) {
+        add(ballName, new Snapshot(time.si, distance.si, height.si), true);
+    }
+
+    private void add(String ballName, Snapshot snapshot, boolean sideways) {
+        if (!balls.isEmpty() && this.sideways != sideways) {
+            throw new IllegalArgumentException("Give all points of this animation a distance, or none of them.");
+        }
+        this.sideways = sideways;
+
+        List<Snapshot> snapshots = balls.computeIfAbsent(ballName, name -> new ArrayList<>());
+        if (!snapshots.isEmpty() && snapshot.seconds < snapshots.getLast().seconds) {
+            throw new IllegalArgumentException("The time of " + ballName + " goes back from "
+                    + NUMBER.format(snapshots.getLast().seconds) + " s to " + NUMBER.format(snapshot.seconds)
+                    + " s. Does another ball have the same name?");
+        }
+        snapshots.add(snapshot);
+    }
+
+    /**
+     * Plays the animation faster or slower than in reality: 10 is ten times as fast, and 0.1 is ten times as slow.
+     */
+    public void setPace(double pace) {
+        if (!(pace > 0)) {
+            throw new IllegalArgumentException("The pace must be more than 0, and not " + NUMBER.format(pace) + ".");
+        }
+        this.pace = pace;
+    }
+
+    /**
+     * Opens a window, and plays the animation. The program stops when you close the window.
+     */
+    public void show() {
+        if (balls.isEmpty()) {
+            throw new IllegalStateException("There is nothing to show yet. First add points to the animation.");
+        }
+        SwingUtilities.invokeLater(() -> {
+            Player player = new Player();
+            JButton again = new JButton("Again");
+            again.addActionListener(click -> player.play());
+            JPanel buttons = new JPanel();
+            buttons.add(again);
+
+            JFrame window = new JFrame(title);
+            window.add(player);
+            window.add(buttons, BorderLayout.SOUTH);
+            window.setSize(1024, 768);
+            window.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+            window.addWindowListener(new WindowAdapter() {
+                @Override
+                public void windowClosed(WindowEvent event) {
+                    player.timer.stop();
+                }
+            });
+            window.setLocationRelativeTo(null);
+            window.setVisible(true);
+            player.play();
+        });
+    }
+
+    /** When the last ball stops. */
+    double end() {
+        return balls.values().stream().mapToDouble(snapshots -> snapshots.getLast().seconds).max().orElse(0);
+    }
+
+    /** Which moment of the animation to show, if it has been playing for so many nanoseconds. */
+    double secondsAfter(long nanoseconds) {
+        return Math.min(end(), nanoseconds / 1e9 * pace);
+    }
+
+    /** Where a ball is at this time, in meters. Between two points, it goes in a straight line from one to the other. */
+    Point2D positionAt(String ballName, double seconds) {
+        List<Snapshot> snapshots = balls.get(ballName);
+        Snapshot before = snapshots.getFirst();
+        for (Snapshot snapshot : snapshots) {
+            if (snapshot.seconds > seconds) {
+                double part = Math.max(0, (seconds - before.seconds) / (snapshot.seconds - before.seconds));
+                return snapshot == before ? before.position() : new Point2D.Double(
+                        before.distance + part * (snapshot.distance - before.distance),
+                        before.height + part * (snapshot.height - before.height));
+            }
+            before = snapshot;
+        }
+        return before.position();
+    }
+
+    /** Draws one moment of the animation. */
+    void draw(Graphics2D g, int width, int height, double seconds) {
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, width, height);
+
+        View view = new View(width, height);
+        drawLines(g, view);
+
+        double markStep = niceStep(end(), MOST_MARKS);
+        g.setColor(Color.DARK_GRAY);
+        g.setFont(g.getFont().deriveFont(Font.BOLD, 22f));
+        g.drawString(clock(seconds), MARGIN, 36);
+        int clockWidth = g.getFontMetrics().stringWidth(clock(end()));
+        g.setFont(g.getFont().deriveFont(Font.PLAIN, 14f));
+        if (markStep > 0) {
+            g.drawString("A mark every " + NUMBER.format(markStep) + " s" + describePace(), MARGIN + clockWidth + 30, 35);
+        }
+
+        int number = 0;
+        for (String name : balls.keySet()) {
+            Color color = SimpleChart.COLORS[number % SimpleChart.COLORS.length];
+            g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), 120));
+            g.setStroke(new BasicStroke(1.5f));
+            g.draw(trail(view, number, name, seconds));
+
+            g.setColor(color);
+            g.setStroke(new BasicStroke(2));
+            double last = Math.min(seconds, balls.get(name).getLast().seconds);
+            for (int i = 0; markStep > 0 && i * markStep <= last; i++) {
+                g.draw(circle(view.pixel(number, positionAt(name, i * markStep)), MARK_RADIUS));
+            }
+            g.fill(circle(view.pixel(number, positionAt(name, seconds)), BALL_RADIUS));
+            drawName(g, view, number, name);
+            number++;
+        }
+    }
+
+    private static String clock(double seconds) {
+        return String.format(Locale.ENGLISH, "%.2f s", seconds);
+    }
+
+    private String describePace() {
+        if (pace == 1) {
+            return "";
+        }
+        return pace > 1 ? ", " + NUMBER.format(pace) + " times as fast" : ", " + NUMBER.format(1 / pace) + " times as slow";
+    }
+
+    /** The way that a ball has gone until now. */
+    private Shape trail(View view, int number, String name, double seconds) {
+        Path2D trail = new Path2D.Double();
+        Point2D start = view.pixel(number, balls.get(name).getFirst().position());
+        trail.moveTo(start.getX(), start.getY());
+        for (Snapshot snapshot : balls.get(name)) {
+            if (snapshot.seconds > seconds) {
+                break;
+            }
+            Point2D place = view.pixel(number, snapshot.position());
+            trail.lineTo(place.getX(), place.getY());
+        }
+        Point2D now = view.pixel(number, positionAt(name, seconds));
+        trail.lineTo(now.getX(), now.getY());
+        return trail;
+    }
+
+    /** Below its own column, or in a list in the corner if the balls also go sideways. */
+    private void drawName(Graphics2D g, View view, int number, String name) {
+        g.setFont(g.getFont().deriveFont(Font.BOLD, 16f));
+        int textWidth = g.getFontMetrics().stringWidth(name);
+        if (sideways) {
+            g.drawString(name, view.width - MARGIN - textWidth, 36 + 22 * number);
+        } else {
+            g.drawString(name, (float) view.pixel(number, new Point2D.Double()).getX() - textWidth / 2f, view.height - 22);
+        }
+    }
+
+    /** A line with a number for every few meters, and a green one for the ground. */
+    private void drawLines(Graphics2D g, View view) {
+        g.setFont(g.getFont().deriveFont(Font.PLAIN, 13f));
+        int lines = Math.clamp(Math.round((view.y(view.bottom) - view.y(view.top)) / PIXELS_PER_LINE), 1, MOST_LINES);
+        double step = niceStep(view.top - view.bottom, lines);
+        for (long i = Math.round(Math.ceil(view.bottom / step)); i * step <= view.top; i++) {
+            double y = view.y(i * step);
+            g.setColor(i == 0 ? GROUND : new Color(0xE4E4E4));
+            g.setStroke(new BasicStroke(i == 0 ? 3 : 1));
+            g.draw(new Line2D.Double(MARGIN, y, view.width - MARGIN, y));
+            g.setColor(Color.GRAY);
+            String label = NUMBER.format(i * step) + " m";
+            g.drawString(label, MARGIN - 8 - g.getFontMetrics().stringWidth(label), (float) y + 5);
+        }
+        if (sideways) {
+            step = niceStep(view.right - view.left, MOST_LINES);
+            for (long i = Math.round(Math.ceil(view.left / step)); i * step <= view.right; i++) {
+                String label = NUMBER.format(i * step) + " m";
+                g.drawString(label, (float) view.x(i * step) - g.getFontMetrics().stringWidth(label) / 2f,
+                        (float) view.y(view.bottom) + 24);
+            }
+        }
+        g.setStroke(new BasicStroke(2));
+    }
+
+    private static Shape circle(Point2D middle, int radius) {
+        return new Ellipse2D.Double(middle.getX() - radius, middle.getY() - radius, 2 * radius, 2 * radius);
+    }
+
+    /** The smallest step such as 1, 2, 5, 10, 20 or 0.5 that divides this range in at most so many parts. */
+    static double niceStep(double range, int mostParts) {
+        if (range <= 0) {
+            return 0;
+        }
+        double power = Math.pow(10, Math.floor(Math.log10(range / mostParts)));
+        for (double step : new double[] {1, 2, 5}) {
+            if (range / (step * power) <= mostParts) {
+                return step * power;
+            }
+        }
+        return 10 * power;
+    }
+
+    /** Where a ball is at one moment, in seconds and meters. */
+    private record Snapshot(double seconds, double distance, double height) {
+
+        Point2D position() {
+            return new Point2D.Double(distance, height);
+        }
+    }
+
+    /** Translates meters to places on the screen. The ground is always visible, and a meter is as long sideways as up. */
+    class View {
+
+        private final int width;
+        private final int height;
+        private double left = 0;
+        private double right = 0;
+        private double bottom = 0;
+        private double top = 0;
+        private final double pixelsPerMeter;
+
+        View(int width, int height) {
+            this.width = width;
+            this.height = height;
+            for (List<Snapshot> snapshots : balls.values()) {
+                for (Snapshot snapshot : snapshots) {
+                    left = Math.min(left, snapshot.distance);
+                    right = Math.max(right, snapshot.distance);
+                    bottom = Math.min(bottom, snapshot.height);
+                    top = Math.max(top, snapshot.height);
+                }
+            }
+            if (top == bottom) {
+                top = bottom + Math.max(1, (right - left) / 10);
+            }
+            double vertical = (height - 2 * MARGIN) / (top - bottom);
+            pixelsPerMeter = right > left ? Math.min(vertical, (width - 2 * MARGIN) / (right - left)) : vertical;
+        }
+
+        double x(double distance) {
+            return MARGIN + (distance - left) * pixelsPerMeter;
+        }
+
+        double y(double meters) {
+            return height - MARGIN - (meters - bottom) * pixelsPerMeter;
+        }
+
+        /** Balls that only go up and down each have their own column. */
+        Point2D pixel(int number, Point2D position) {
+            double column = MARGIN + (width - 2.0 * MARGIN) * (number + 1) / (balls.size() + 1);
+            return new Point2D.Double(sideways ? x(position.getX()) : column, y(position.getY()));
+        }
+    }
+
+    /** Shows the moment that belongs to the time on a real clock, so a slow computer doesn't make the ball fall slower. */
+    private class Player extends JPanel {
+
+        private final Timer timer = new Timer(MILLISECONDS_PER_PICTURE, tick -> next());
+        private long start;
+        private double seconds;
+
+        void play() {
+            start = System.nanoTime();
+            timer.start();
+        }
+
+        private void next() {
+            seconds = secondsAfter(System.nanoTime() - start);
+            if (seconds == end()) {
+                timer.stop();
+            }
+            repaint();
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            draw((Graphics2D) g.create(), getWidth(), getHeight(), seconds);
+        }
+    }
+}

@@ -1,0 +1,13 @@
+target/
+
+# IntelliJ, Eclipse and VS Code
+.idea/
+*.iml
+.project
+.classpath
+.settings/
+.vscode/
+
+# macOS and draw.io
+.DS_Store
+.$*.bkp
