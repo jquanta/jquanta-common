@@ -126,6 +126,7 @@
                         <version>3.12.0</version>
                         <configuration>
                             <doclint>all,-missing</doclint>
+                            <bottom>Free to use, change and share under the BSD 3-Clause license.</bottom>
                         </configuration>
                         <executions>
                             <execution>
