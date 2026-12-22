@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import java.awt.*;
 import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
+import javax.swing.*;
 
 public class SimpleAnimationTest {
 
@@ -143,6 +144,78 @@ public class SimpleAnimationTest {
     @Test
     public void testNothingToShow() {
         Assertions.assertThrows(IllegalStateException.class, animation::show);
+    }
+
+    @Test
+    public void testPlaysOnceAndStopsAtTheEnd() {
+        animation.addPoint("a", seconds(0), meters(10));
+        animation.addPoint("a", seconds(10), meters(0));
+        SimpleAnimation.Player player = waitingPlayer();
+
+        player.play();
+        player.next(player.start + 4_000_000_000L);
+        Assertions.assertEquals(4, player.seconds, 1e-9);
+        Assertions.assertTrue(player.timer.isRunning());
+        player.next(player.start + 60_000_000_000L);
+        Assertions.assertEquals(10, player.seconds, 1e-9);
+        Assertions.assertFalse(player.timer.isRunning(), "it stops at the end");
+    }
+
+    @Test
+    public void testAgainAndClose() {
+        animation.addPoint("a", seconds(0), meters(10));
+        animation.addPoint("a", seconds(10), meters(0));
+        SimpleAnimation.Player player = waitingPlayer();
+        JPanel inside = animation.inside(player);
+
+        Assertions.assertSame(player, inside.getComponent(0));
+        JButton again = (JButton) ((JPanel) inside.getComponent(1)).getComponent(0);
+        Assertions.assertEquals("Again", again.getText());
+        again.doClick(0);
+        Assertions.assertTrue(player.timer.isRunning());
+        player.removeNotify();
+        Assertions.assertFalse(player.timer.isRunning(), "closing the window stops it");
+    }
+
+    @Test
+    public void testThePlayerDrawsTheMomentItIsAt() {
+        animation.addPoint("a", seconds(0), meters(0), meters(10));
+        animation.addPoint("a", seconds(10), meters(10), meters(0));
+        animation.setPace(0.5);
+        SimpleAnimation.Player player = waitingPlayer();
+        player.next(player.start + 6_000_000_000L);
+        Assertions.assertEquals(3, player.seconds, 1e-9, "half as fast");
+
+        BufferedImage expected = new BufferedImage(600, 400, BufferedImage.TYPE_INT_RGB);
+        animation.draw(expected.createGraphics(), 600, 400, 3);
+        Assertions.assertTrue(sameImage(expected, painted(player, 600, 400)));
+    }
+
+    /** A player that doesn't really start before the test is over, so only the test moves it on. */
+    private SimpleAnimation.Player waitingPlayer() {
+        SimpleAnimation.Player player = animation.new Player();
+        player.timer.setInitialDelay(3_600_000);
+        return player;
+    }
+
+    static BufferedImage painted(JComponent component, int width, int height) {
+        component.setSize(width, height);
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = image.createGraphics();
+        component.print(graphics);
+        graphics.dispose();
+        return image;
+    }
+
+    static boolean sameImage(BufferedImage one, BufferedImage other) {
+        for (int x = 0; x < one.getWidth(); x++) {
+            for (int y = 0; y < one.getHeight(); y++) {
+                if (one.getRGB(x, y) != other.getRGB(x, y)) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     private static Duration seconds(double seconds) {

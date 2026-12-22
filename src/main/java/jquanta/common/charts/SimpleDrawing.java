@@ -72,19 +72,18 @@ public class SimpleDrawing {
      * Opens a window with the drawing. The program stops when you close the window.
      */
     public void show() {
-        SwingUtilities.invokeLater(() -> {
-            JFrame window = new JFrame(title);
-            window.add(new JPanel() {
-                @Override
-                protected void paintComponent(Graphics graphics) {
-                    graphics.drawImage(createImage(getWidth(), getHeight()), 0, 0, null);
-                }
-            });
-            window.setSize(800, 800);
-            window.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-            window.setLocationRelativeTo(null);
-            window.setVisible(true);
-        });
+        SwingUtilities.invokeLater(() -> Windows.open(title, inside(), 800, 800));
+    }
+
+    /** What the window shows: the drawing, as large as the window. */
+    JComponent inside() {
+        return new JPanel() {
+            @Override
+            protected void paintComponent(Graphics graphics) {
+                // Not just createImage: a JPanel has its own createImage, which makes an empty picture
+                graphics.drawImage(SimpleDrawing.this.createImage(getWidth(), getHeight()), 0, 0, null);
+            }
+        };
     }
 
     BufferedImage createImage(int width, int height) {

@@ -7,9 +7,13 @@ import org.djunits.vecmat.d3.Vector3;
 import org.junit.jupiter.api.Test;
 
 import java.awt.*;
+import java.awt.event.InputEvent;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseWheelEvent;
 import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
 import java.util.List;
+import javax.swing.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -228,6 +232,87 @@ public class Animation3DTest {
         assertThrows(IllegalArgumentException.class, () -> animation.setTail(Duration.ZERO));
         assertThrows(IllegalArgumentException.class, () -> animation.setPlayingTime(Duration.ZERO));
         assertThrows(IllegalArgumentException.class, () -> animation.addLine(List.of(km(0, 0, 0))));
+    }
+
+    @Test
+    public void testPlayer() {
+        animation.addPoint("a", seconds(0), km(0, 0, 0));
+        animation.addPoint("a", seconds(100), km(1, 0, 0));
+        animation.setPlayingTime(seconds(10));
+        Animation3D.Player player = waitingPlayer();
+        JPanel inside = animation.inside(player);
+
+        JButton again = (JButton) ((JPanel) inside.getComponent(1)).getComponent(0);
+        assertEquals("Again", again.getText());
+        again.doClick(0);
+        player.next(player.start + 4_000_000_000L);
+        assertEquals(40, player.seconds, 1e-9);
+        assertTrue(player.timer.isRunning());
+        player.next(player.start + 20_000_000_000L);
+        assertEquals(100, player.seconds, 1e-9);
+        assertFalse(player.timer.isRunning(), "it stops at the end");
+        again.doClick(0);
+        player.removeNotify();
+        assertFalse(player.timer.isRunning(), "closing the window stops it");
+
+        BufferedImage expected = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+        animation.draw(expected.createGraphics(), WIDTH, HEIGHT, 100);
+        assertTrue(SimpleAnimationTest.sameImage(expected, SimpleAnimationTest.painted(player, WIDTH, HEIGHT)));
+    }
+
+    @Test
+    public void testTheMouse() {
+        cube();
+        animation.turnCamera(degrees(0));
+        animation.lookFrom(degrees(0), degrees(0));
+        Animation3D.Player player = waitingPlayer();
+
+        // Dragging turns the picture, just like drag()
+        double before = pixel(1, 0, 0).getX();
+        mouse(player, MouseEvent.MOUSE_PRESSED, 100, 100, 0);
+        mouse(player, MouseEvent.MOUSE_DRAGGED, 150, 100, InputEvent.BUTTON1_DOWN_MASK);
+        assertTrue(pixel(1, 0, 0).getX() > before, "what is in front goes along with the mouse");
+
+        // With shift, or with the right button, it moves the picture
+        Point2D middle = pixel(0, 0, 0);
+        mouse(player, MouseEvent.MOUSE_DRAGGED, 180, 80, InputEvent.BUTTON1_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK);
+        assertEquals(middle.getX() + 30, pixel(0, 0, 0).getX(), 1e-9);
+        assertEquals(middle.getY() - 20, pixel(0, 0, 0).getY(), 1e-9);
+        mouse(player, MouseEvent.MOUSE_DRAGGED, 190, 80, InputEvent.BUTTON3_DOWN_MASK);
+        assertEquals(middle.getX() + 40, pixel(0, 0, 0).getX(), 1e-9);
+
+        // The wheel away from you zooms in
+        double apart = pixel(0, 1, 0).distance(pixel(0, 0, 0));
+        player.dispatchEvent(new MouseWheelEvent(player, MouseEvent.MOUSE_WHEEL, 0, 0, 500, 350, 0, false,
+                MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, -1));
+        assertTrue(pixel(0, 1, 0).distance(pixel(0, 0, 0)) > apart);
+    }
+
+    @Test
+    public void testLines() {
+        cube();
+        animation.turnCamera(degrees(0));
+        animation.lookFrom(degrees(0), degrees(0));
+        Point2D middle = pixel(0, 0, 0);
+        Color without = colorAt(middle, 0);
+
+        animation.addLine(List.of(km(0, -1, 0), km(0, 1, 0)));
+        assertNotEquals(without, colorAt(middle, 0), "a line through the middle");
+        animation.addLine(List.of(km(0, 0, -1), km(0, 0, 1)), RED);
+        Color red = colorAt(pixel(0, 0, 0.5), 0);
+        assertTrue(red.getRed() > 2 * red.getGreen() && red.getRed() > 2 * red.getBlue(), "a line in your own color: " + red);
+    }
+
+    /** A player that doesn't really start before the test is over, so only the test moves it on. */
+    private Animation3D.Player waitingPlayer() {
+        Animation3D.Player player = animation.new Player();
+        player.timer.setInitialDelay(3_600_000);
+        player.setSize(WIDTH, HEIGHT);
+        return player;
+    }
+
+    private static void mouse(Component component, int what, int x, int y, int buttonsAndKeys) {
+        component.dispatchEvent(new MouseEvent(component, what, 0, buttonsAndKeys, x, y, 1, false));
     }
 
     /** One body that visits the 8 corners of a cube, all at the same time. */

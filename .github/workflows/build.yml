@@ -21,7 +21,8 @@ jobs:
           distribution: temurin
           java-version: 25
           cache: maven
-      - run: mvn -B verify
+      # A screen that nobody sees, so the tests can open real windows
+      - run: xvfb-run -a mvn -B verify
       - uses: codecov/codecov-action@v7
         with:
           # GitHub tells Codecov who we are, so no Codecov token is needed
