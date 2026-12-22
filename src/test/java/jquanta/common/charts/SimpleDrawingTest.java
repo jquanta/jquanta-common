@@ -47,6 +47,18 @@ public class SimpleDrawingTest {
     }
 
     @Test
+    public void testTheWindowShowsTheDrawingAsLargeAsTheWindow() {
+        SimpleDrawing drawing = new SimpleDrawing("");
+        drawing.addDot("bottom left", 0, 0);
+        drawing.addDot("top right", 10, 10);
+
+        for (int[] size : new int[][] {{500, 500}, {900, 300}}) {
+            BufferedImage window = SimpleAnimationTest.painted(drawing.inside(), size[0], size[1]);
+            assertTrue(SimpleAnimationTest.sameImage(drawing.createImage(size[0], size[1]), window));
+        }
+    }
+
+    @Test
     public void testImpossiblePointIsRefused() {
         assertThrows(IllegalArgumentException.class, () -> new SimpleDrawing("").addPoint("line", Double.NaN, 1));
     }

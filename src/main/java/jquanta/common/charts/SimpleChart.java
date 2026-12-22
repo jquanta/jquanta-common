@@ -103,14 +103,12 @@ public class SimpleChart {
      * Opens a window with the chart. The program stops when you close the window.
      */
     public void show() {
-        SwingUtilities.invokeLater(() -> {
-            JFrame window = new JFrame(title);
-            window.add(new ChartPanel(createChart()));
-            window.setSize(1024, 768);
-            window.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-            window.setLocationRelativeTo(null);
-            window.setVisible(true);
-        });
+        SwingUtilities.invokeLater(() -> Windows.open(title, inside(), 1024, 768));
+    }
+
+    /** What the window shows: the chart, which you can zoom into with the mouse. */
+    JComponent inside() {
+        return new ChartPanel(createChart());
     }
 
     JFreeChart createChart() {

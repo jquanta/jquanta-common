@@ -4,8 +4,6 @@ import org.djunits.quantity.Duration;
 import org.djunits.quantity.Length;
 
 import java.awt.*;
-import java.awt.event.WindowAdapter;
-import java.awt.event.WindowEvent;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
@@ -103,26 +101,22 @@ public class SimpleAnimation {
         }
         SwingUtilities.invokeLater(() -> {
             Player player = new Player();
-            JButton again = new JButton("Again");
-            again.addActionListener(click -> player.play());
-            JPanel buttons = new JPanel();
-            buttons.add(again);
-
-            JFrame window = new JFrame(title);
-            window.add(player);
-            window.add(buttons, BorderLayout.SOUTH);
-            window.setSize(1024, 768);
-            window.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-            window.addWindowListener(new WindowAdapter() {
-                @Override
-                public void windowClosed(WindowEvent event) {
-                    player.timer.stop();
-                }
-            });
-            window.setLocationRelativeTo(null);
-            window.setVisible(true);
+            Windows.open(title, inside(player), 1024, 768);
             player.play();
         });
+    }
+
+    /** What the window shows: the animation, with a button below it to play it again. */
+    JPanel inside(Player player) {
+        JButton again = new JButton("Again");
+        again.addActionListener(click -> player.play());
+        JPanel buttons = new JPanel();
+        buttons.add(again);
+
+        JPanel inside = new JPanel(new BorderLayout());
+        inside.add(player);
+        inside.add(buttons, BorderLayout.SOUTH);
+        return inside;
     }
 
     /** When the last ball stops. */
@@ -325,19 +319,20 @@ public class SimpleAnimation {
     }
 
     /** Shows the moment that belongs to the time on a real clock, so a slow computer doesn't make the ball fall slower. */
-    private class Player extends JPanel {
+    class Player extends JPanel {
 
-        private final Timer timer = new Timer(MILLISECONDS_PER_PICTURE, tick -> next());
-        private long start;
-        private double seconds;
+        final Timer timer = new Timer(MILLISECONDS_PER_PICTURE, tick -> next(System.nanoTime()));
+        long start;
+        double seconds;
 
         void play() {
             start = System.nanoTime();
             timer.start();
         }
 
-        private void next() {
-            seconds = secondsAfter(System.nanoTime() - start);
+        /** Goes to the moment that belongs to this time on the clock of the computer, in nanoseconds. */
+        void next(long now) {
+            seconds = secondsAfter(now - start);
             if (seconds == end()) {
                 timer.stop();
             }
@@ -347,6 +342,13 @@ public class SimpleAnimation {
         @Override
         protected void paintComponent(Graphics g) {
             draw((Graphics2D) g.create(), getWidth(), getHeight(), seconds);
+        }
+
+        /** The window closes, so stop. Otherwise the program would keep going. */
+        @Override
+        public void removeNotify() {
+            timer.stop();
+            super.removeNotify();
         }
     }
 }

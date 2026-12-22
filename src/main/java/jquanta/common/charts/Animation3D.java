@@ -9,8 +9,6 @@ import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
-import java.awt.event.WindowAdapter;
-import java.awt.event.WindowEvent;
 import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
@@ -193,27 +191,23 @@ public class Animation3D {
         }
         SwingUtilities.invokeLater(() -> {
             Player player = new Player();
-            JButton again = new JButton("Again");
-            again.addActionListener(click -> player.play());
-            JPanel buttons = new JPanel();
-            buttons.setBackground(PlanetaryAnimation.SPACE);
-            buttons.add(again);
-
-            JFrame window = new JFrame(title);
-            window.add(player);
-            window.add(buttons, BorderLayout.SOUTH);
-            window.setSize(1200, 800);
-            window.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-            window.addWindowListener(new WindowAdapter() {
-                @Override
-                public void windowClosed(WindowEvent event) {
-                    player.timer.stop();
-                }
-            });
-            window.setLocationRelativeTo(null);
-            window.setVisible(true);
+            Windows.open(title, inside(player), 1200, 800);
             player.play();
         });
+    }
+
+    /** What the window shows: the animation, with a button below it to play it again. */
+    JPanel inside(Player player) {
+        JButton again = new JButton("Again");
+        again.addActionListener(click -> player.play());
+        JPanel buttons = new JPanel();
+        buttons.setBackground(PlanetaryAnimation.SPACE);
+        buttons.add(again);
+
+        JPanel inside = new JPanel(new BorderLayout());
+        inside.add(player);
+        inside.add(buttons, BorderLayout.SOUTH);
+        return inside;
     }
 
     /** When the last body stops. */
@@ -550,11 +544,11 @@ public class Animation3D {
     }
 
     /** Shows the moment that belongs to the time on a real clock, so a slow computer doesn't make the bodies go slower. */
-    private class Player extends JPanel {
+    class Player extends JPanel {
 
-        private final Timer timer = new Timer(PlanetaryAnimation.MILLISECONDS_PER_PICTURE, tick -> next());
-        private long start;
-        private double seconds;
+        final Timer timer = new Timer(PlanetaryAnimation.MILLISECONDS_PER_PICTURE, tick -> next(System.nanoTime()));
+        long start;
+        double seconds;
 
         Player() {
             MouseAdapter mouse = new MouseAdapter() {
@@ -592,8 +586,9 @@ public class Animation3D {
             timer.start();
         }
 
-        private void next() {
-            seconds = secondsAfter(System.nanoTime() - start);
+        /** Goes to the moment that belongs to this time on the clock of the computer, in nanoseconds. */
+        void next(long now) {
+            seconds = secondsAfter(now - start);
             if (seconds == end()) {
                 timer.stop();
             }
@@ -603,6 +598,13 @@ public class Animation3D {
         @Override
         protected void paintComponent(Graphics g) {
             draw((Graphics2D) g.create(), getWidth(), getHeight(), seconds);
+        }
+
+        /** The window closes, so stop. Otherwise the program would keep going. */
+        @Override
+        public void removeNotify() {
+            timer.stop();
+            super.removeNotify();
         }
     }
 }

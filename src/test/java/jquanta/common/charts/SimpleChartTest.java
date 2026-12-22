@@ -1,6 +1,7 @@
 package jquanta.common.charts;
 
 import org.djunits.quantity.*;
+import org.jfree.chart.ChartPanel;
 import org.jfree.chart.plot.XYPlot;
 import org.jfree.data.xy.XYDataset;
 import org.junit.jupiter.api.Assertions;
@@ -100,6 +101,27 @@ public class SimpleChartTest {
         SimpleChart after = new SimpleChart("test");
         after.addPoint("a", ONE_SECOND, new Length(1, Length.Unit.m));
         Assertions.assertThrows(IllegalArgumentException.class, () -> after.setYAxis("Speed", Speed.Unit.km_h));
+    }
+
+    @Test
+    public void testTheWindowShowsTheChart() {
+        SimpleChart chart = new SimpleChart("Falling");
+        chart.addPoint("ball", ONE_SECOND, new Length(5, Length.Unit.m));
+
+        ChartPanel inside = Assertions.assertInstanceOf(ChartPanel.class, chart.inside());
+        Assertions.assertEquals("Falling", inside.getChart().getTitle().getText());
+        Assertions.assertEquals(1, inside.getChart().getXYPlot().getDataset().getItemCount(0));
+    }
+
+    @Test
+    public void testAxisWithOnlyAName() {
+        SimpleChart chart = new SimpleChart("test");
+        chart.setXAxis("Time");
+        chart.setYAxis("Height");
+
+        XYPlot plot = chart.createChart().getXYPlot();
+        Assertions.assertEquals("Time", plot.getDomainAxis().getLabel());
+        Assertions.assertEquals("Height", plot.getRangeAxis().getLabel());
     }
 
     @Test

@@ -9,6 +9,7 @@ import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
 import java.time.LocalDate;
 import java.util.Arrays;
+import javax.swing.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -292,6 +293,69 @@ public class PlanetaryAnimationTest {
             assertThrows(IllegalArgumentException.class, () -> animation.setRadius("a", km(wrong)));
         }
         assertThrows(IllegalStateException.class, animation::show);
+    }
+
+    @Test
+    public void testPlaysOnceOrAgainAndAgain() {
+        animation.addPoint("a", hours(0), km(0), km(0));
+        animation.addPoint("a", hours(40), km(1), km(0));
+        animation.setPlayingTime(new Duration(20, Duration.Unit.s));
+        PlanetaryAnimation.Player player = waitingPlayer();
+
+        player.play();
+        player.next(player.start + 5_000_000_000L);
+        assertEquals(10 * 3600, player.seconds, 1e-6);
+        player.next(player.start + 60_000_000_000L);
+        assertFalse(player.timer.isRunning(), "it stops at the end");
+
+        animation.repeat();
+        player.play();
+        player.next(player.start + 40_000_000_000L);
+        assertTrue(player.timer.isRunning(), "and doesn't stop if it repeats");
+        player.removeNotify();
+        assertFalse(player.timer.isRunning(), "until you close the window");
+    }
+
+    @Test
+    public void testAgainAndWhatThePlayerShows() {
+        throwAway();
+        PlanetaryAnimation.Player player = waitingPlayer();
+        JPanel inside = animation.inside(player);
+
+        JButton again = (JButton) ((JPanel) inside.getComponent(1)).getComponent(0);
+        assertEquals("Again", again.getText());
+        again.doClick(0);
+        assertTrue(player.timer.isRunning());
+        player.next(player.start + 10_000_000_000L);
+        player.timer.stop();
+
+        BufferedImage expected = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+        animation.draw(expected.createGraphics(), WIDTH, HEIGHT, player.seconds);
+        assertTrue(SimpleAnimationTest.sameImage(expected, SimpleAnimationTest.painted(player, WIDTH, HEIGHT)));
+    }
+
+    @Test
+    public void testSqueezedDistancesSayTheyAreNotReal() {
+        animation.addPoint("a", hours(0), km(0), km(0));
+        animation.addPoint("b", hours(0), km(1000), km(0));
+        assertEquals(0, softTextBottomLeft());
+        animation.squeezeDistances();
+        assertTrue(softTextBottomLeft() > 20, "The distances are not real");
+    }
+
+    /** How many pixels in the bottom left corner have the color of the soft text, where the squeezed note is. */
+    private long softTextBottomLeft() {
+        BufferedImage image = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+        animation.draw(image.createGraphics(), WIDTH, HEIGHT, 0);
+        int[] corner = image.getRGB(PlanetaryAnimation.MARGIN, HEIGHT - PlanetaryAnimation.MARGIN - 14, 180, 14, null, 0, 180);
+        return Arrays.stream(corner).filter(pixel -> pixel == PlanetaryAnimation.SOFT_TEXT.getRGB()).count();
+    }
+
+    /** A player that doesn't really start before the test is over, so only the test moves it on. */
+    private PlanetaryAnimation.Player waitingPlayer() {
+        PlanetaryAnimation.Player player = animation.new Player();
+        player.timer.setInitialDelay(3_600_000);
+        return player;
     }
 
     /** A planet, a moon that goes around it, and something that suddenly flies away. */
