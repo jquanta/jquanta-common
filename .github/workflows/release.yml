@@ -1,0 +1,60 @@
+name: Release
+
+# When a version tag such as v0.2.0 is pushed, this tests, signs and
+# publishes that version on Maven Central, and makes a GitHub release.
+# It starts only after Mark approves it, but then nobody has to type a
+# password or press Publish.
+#
+# It needs four secrets, in the environment "release":
+#   CENTRAL_USERNAME, CENTRAL_TOKEN  a user token of central.sonatype.com
+#   MAVEN_GPG_KEY                    the release signing key (armored)
+#   MAVEN_GPG_PASSPHRASE             the password of that key
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    # Waits until Mark approves it in GitHub. The secrets belong to
+    # this environment, so nothing can sign or publish before that.
+    environment: release
+    permissions:
+      # To make the GitHub release
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+          # Writes a settings.xml that reads the token from these variables
+          server-id: central
+          server-username: CENTRAL_USERNAME
+          server-password: CENTRAL_TOKEN
+      - name: The tag and the version in pom.xml are the same
+        run: |
+          version=$(mvn -B -q help:evaluate -Dexpression=project.version -DforceStdout)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "The tag is $GITHUB_REF_NAME, but pom.xml says $version"
+            exit 1
+          fi
+      - name: Test, sign and publish
+        # bc: sign in Java, so no gpg program and no password prompt.
+        # The job waits until Maven Central has really published it.
+        run: >
+          xvfb-run -a mvn -B -Prelease deploy
+          -Dgpg.signer=bc -DautoPublish=true -DwaitUntil=published
+        env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_TOKEN: ${{ secrets.CENTRAL_TOKEN }}
+          MAVEN_GPG_KEY: ${{ secrets.MAVEN_GPG_KEY }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+      - name: A GitHub release, with notes from the pull requests
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
