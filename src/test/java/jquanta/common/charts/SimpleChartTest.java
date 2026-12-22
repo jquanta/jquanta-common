@@ -122,7 +122,7 @@ public class SimpleChartTest {
 
         chart.addPoint("a", new Duration(2, Duration.Unit.s), new Length(2, Length.Unit.m));
         chart.addPoint("b", ONE_SECOND, new Length(5, Length.Unit.m));
-        waitForTheSwingThread();
+        waitForTheOpenChart(chart);
 
         XYDataset dataset = plot.getDataset();
         Assertions.assertEquals(2, dataset.getSeriesCount());
@@ -142,7 +142,7 @@ public class SimpleChartTest {
 
         chart.setXAxis("Time", Duration.Unit.min);
         chart.addPoint("a", new Duration(3, Duration.Unit.min), new Length(2, Length.Unit.km));
-        waitForTheSwingThread();
+        waitForTheOpenChart(chart);
 
         Assertions.assertEquals("Time (min)", plot.getDomainAxis().getLabel());
         Assertions.assertEquals(1.5, plot.getDataset().getXValue(0, 0), 0.001);
@@ -166,7 +166,7 @@ public class SimpleChartTest {
         for (Thread thread : threads) {
             thread.join();
         }
-        waitForTheSwingThread();
+        waitForTheOpenChart(chart);
 
         Assertions.assertEquals(4, plot.getDataset().getSeriesCount());
         for (int t = 0; t < threads.length; t++) {
@@ -174,8 +174,56 @@ public class SimpleChartTest {
         }
     }
 
-    /** The chart changes on the Swing thread. This waits until it has done all changes so far. */
-    private static void waitForTheSwingThread() throws Exception {
-        SwingUtilities.invokeAndWait(() -> { });
+    @Test
+    public void testManyPointsGoToTheOpenChartTogether() throws Exception {
+        SimpleChart chart = new SimpleChart("test");
+        chart.addPoint("a", 0, 0);
+        XYPlot plot = chart.createChart().getXYPlot();
+        int[] redraws = {0};
+        plot.getDataset().addChangeListener(change -> redraws[0]++);
+
+        for (int i = 1; i <= 100_000; i++) {
+            chart.addPoint("a", i, Math.sin(i));
+        }
+        waitForTheOpenChart(chart);
+
+        Assertions.assertEquals(100_001, plot.getDataset().getItemCount(0));
+        Assertions.assertEquals(Math.sin(100_000), plot.getDataset().getYValue(0, 100_000), 1e-9);
+        Assertions.assertTrue(redraws[0] < 100, "not once for every point, but " + redraws[0] + " times");
+    }
+
+    @Test
+    public void testTheTimerBringsThePointsByItself() throws Exception {
+        SimpleChart chart = new SimpleChart("test");
+        XYPlot plot = chart.createChart().getXYPlot();
+        chart.addPoint("a", 1, 1);
+
+        long start = System.nanoTime();
+        while (plot.getDataset().getSeriesCount() == 0 && System.nanoTime() - start < 5_000_000_000L) {
+            Thread.sleep(SimpleChart.MILLISECONDS_BETWEEN_UPDATES);
+        }
+        // Read it on the Swing thread, where the chart is changed
+        int[] points = {0};
+        SwingUtilities.invokeAndWait(() -> points[0] = plot.getDataset().getItemCount(0));
+        Assertions.assertEquals(1, points[0]);
+    }
+
+    @Test
+    public void testANewUnitWhilePointsAreWaiting() throws Exception {
+        SimpleChart chart = new SimpleChart("test");
+        XYPlot plot = chart.createChart().getXYPlot();
+        chart.addPoint("a", new Duration(60, Duration.Unit.s), new Length(1, Length.Unit.km));
+        chart.setXAxis("Time", Duration.Unit.min);
+        chart.addPoint("a", new Duration(120, Duration.Unit.s), new Length(2, Length.Unit.km));
+        waitForTheOpenChart(chart);
+
+        Assertions.assertEquals(2, plot.getDataset().getItemCount(0), "each point once");
+        Assertions.assertEquals(1, plot.getDataset().getXValue(0, 0), 0.001);
+        Assertions.assertEquals(2, plot.getDataset().getXValue(0, 1), 0.001);
+    }
+
+    /** The open chart changes on the Swing thread, about 30 times a second. This gives it all changes so far now. */
+    private static void waitForTheOpenChart(SimpleChart chart) throws Exception {
+        SwingUtilities.invokeAndWait(chart::updateTheOpenChart);
     }
 }
