@@ -36,7 +36,7 @@ map.show();
 | `GeoCorridor` | A route on the Earth: how long is it, and how far away is a place? |
 | `GeoPlace` | One place on the Earth, with its latitude and longitude |
 
-They are in the package `jquanta.common.maps`, and come with the next version, 0.2.0. `MapExample`, between the tests, is the program above. Run it from your editor, or with:
+They are in the package `jquanta.common.maps`, since version 0.2.0. `MapExample`, between the tests, is the program above. Run it from your editor, or with:
 
 ```
 mvn test-compile exec:java -Dexec.classpathScope=test \
@@ -63,7 +63,7 @@ Keep your token out of git, and don't put it in `src/main/resources`: everything
 | `Fraction` | An exact number: 1/10 + 2/10 is exactly 3/10 |
 | `Rounded` | Shows a quantity with three digits, such as 9.84 m |
 
-They are in the package `jquanta.common`. `Probability` and `Fraction` are new: they come with the next version, 0.2.0.
+They are in the package `jquanta.common`. `Probability` and `Fraction` are there since version 0.2.0.
 
 ## Use it
 
@@ -73,7 +73,7 @@ To use them in your own program, add this to the `pom.xml` of your project:
 <dependency>
     <groupId>dev.jquanta</groupId>
     <artifactId>jquanta-common</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
 </dependency>
 ```
 
