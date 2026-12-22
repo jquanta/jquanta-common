@@ -37,4 +37,11 @@ public class ProbabilityTest {
         assertEquals(new Probability(0), SIX.atLeastOnce(0));
         assertEquals(new Probability(1), new Probability(1).atLeastOnce(3));
     }
+
+    @Test
+    public void testText() {
+        // A percentage with one decimal: 33.3%, or 33,3% in a language that writes a comma
+        String text = Probability.of(1, 3).toString();
+        assertTrue(text.matches("33.3%"), text);
+    }
 }

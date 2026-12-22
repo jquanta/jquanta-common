@@ -61,5 +61,6 @@ public class SimpleDrawingTest {
     @Test
     public void testImpossiblePointIsRefused() {
         assertThrows(IllegalArgumentException.class, () -> new SimpleDrawing("").addPoint("line", Double.NaN, 1));
+        assertThrows(IllegalArgumentException.class, () -> new SimpleDrawing("").addDot("dot", 1, Double.POSITIVE_INFINITY));
     }
 }

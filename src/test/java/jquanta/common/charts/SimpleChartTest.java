@@ -172,6 +172,19 @@ public class SimpleChartTest {
     }
 
     @Test
+    public void testNoUpdateBeforeTheChartIsMade() {
+        SimpleChart chart = new SimpleChart("test");
+        chart.addPoint("a", new Duration(90, Duration.Unit.s), new Length(1, Length.Unit.km));
+        chart.setXAxis("Time", Duration.Unit.min);
+        chart.updateTheOpenChart();
+
+        XYPlot plot = chart.createChart().getXYPlot();
+        Assertions.assertEquals("Time (min)", plot.getDomainAxis().getLabel());
+        Assertions.assertEquals(1, plot.getDataset().getItemCount(0));
+        Assertions.assertEquals(1.5, plot.getDataset().getXValue(0, 0), 0.001);
+    }
+
+    @Test
     public void testManyThreadsCanAddPoints() throws Exception {
         SimpleChart chart = new SimpleChart("test");
         XYPlot plot = chart.createChart().getXYPlot();
