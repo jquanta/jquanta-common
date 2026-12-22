@@ -8,7 +8,7 @@ Every class works in three steps: create it, add points, show it.
 
 | Class | What it shows |
 |---|---|
-| `SimpleChart` | A chart with lines and dots, that knows the units of its axes |
+| `SimpleChart` | A chart with lines and dots, that knows the units of its axes. It is live: points added after `show()` appear in the open window, so you can watch a line grow |
 | `SimpleAnimation` | Things that move up, down and sideways |
 | `PlanetaryAnimation` | Stars, planets, moons and satellites |
 | `Animation3D` | Things that move in three directions |

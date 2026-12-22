@@ -3,9 +3,12 @@ package jquanta.common.charts;
 import org.djunits.quantity.*;
 import org.jfree.chart.ChartPanel;
 import org.jfree.chart.plot.XYPlot;
+import org.jfree.chart.renderer.xy.XYLineAndShapeRenderer;
 import org.jfree.data.xy.XYDataset;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+
+import javax.swing.SwingUtilities;
 
 public class SimpleChartTest {
 
@@ -131,5 +134,118 @@ public class SimpleChartTest {
 
         Assertions.assertThrows(IllegalArgumentException.class,
                 () -> chart.addPoint("a", ONE_SECOND, new Speed(1, Speed.Unit.m_s)));
+    }
+
+    @Test
+    public void testPointsAddedLaterAppearInTheShownChart() throws Exception {
+        SimpleChart chart = new SimpleChart("test");
+        chart.addPoint("a", ONE_SECOND, new Length(1, Length.Unit.m));
+        XYPlot plot = chart.createChart().getXYPlot();
+
+        chart.addPoint("a", new Duration(2, Duration.Unit.s), new Length(2, Length.Unit.m));
+        chart.addPoint("b", ONE_SECOND, new Length(5, Length.Unit.m));
+        waitForTheOpenChart(chart);
+
+        XYDataset dataset = plot.getDataset();
+        Assertions.assertEquals(2, dataset.getSeriesCount());
+        Assertions.assertEquals(2, dataset.getItemCount(0));
+        Assertions.assertEquals(2, dataset.getYValue(0, 1), 0.001);
+        Assertions.assertEquals(5, dataset.getYValue(1, 0), 0.001);
+        // a line with one point is a dot; when it gets a second point, it is a line
+        Assertions.assertFalse(((XYLineAndShapeRenderer) plot.getRenderer()).getItemShapeVisible(0, 0));
+        Assertions.assertTrue(((XYLineAndShapeRenderer) plot.getRenderer()).getItemShapeVisible(1, 0));
+    }
+
+    @Test
+    public void testANewUnitRedrawsTheShownChart() throws Exception {
+        SimpleChart chart = new SimpleChart("test");
+        chart.addPoint("a", new Duration(90, Duration.Unit.s), new Length(1, Length.Unit.km));
+        XYPlot plot = chart.createChart().getXYPlot();
+
+        chart.setXAxis("Time", Duration.Unit.min);
+        chart.addPoint("a", new Duration(3, Duration.Unit.min), new Length(2, Length.Unit.km));
+        waitForTheOpenChart(chart);
+
+        Assertions.assertEquals("Time (min)", plot.getDomainAxis().getLabel());
+        Assertions.assertEquals(1.5, plot.getDataset().getXValue(0, 0), 0.001);
+        Assertions.assertEquals(3, plot.getDataset().getXValue(0, 1), 0.001);
+    }
+
+    @Test
+    public void testManyThreadsCanAddPoints() throws Exception {
+        SimpleChart chart = new SimpleChart("test");
+        XYPlot plot = chart.createChart().getXYPlot();
+
+        Thread[] threads = new Thread[4];
+        for (int t = 0; t < threads.length; t++) {
+            String name = "line " + t;
+            threads[t] = Thread.ofVirtual().start(() -> {
+                for (int i = 0; i < 1000; i++) {
+                    chart.addPoint(name, i, i);
+                }
+            });
+        }
+        for (Thread thread : threads) {
+            thread.join();
+        }
+        waitForTheOpenChart(chart);
+
+        Assertions.assertEquals(4, plot.getDataset().getSeriesCount());
+        for (int t = 0; t < threads.length; t++) {
+            Assertions.assertEquals(1000, plot.getDataset().getItemCount(t));
+        }
+    }
+
+    @Test
+    public void testManyPointsGoToTheOpenChartTogether() throws Exception {
+        SimpleChart chart = new SimpleChart("test");
+        chart.addPoint("a", 0, 0);
+        XYPlot plot = chart.createChart().getXYPlot();
+        int[] redraws = {0};
+        plot.getDataset().addChangeListener(change -> redraws[0]++);
+
+        for (int i = 1; i <= 100_000; i++) {
+            chart.addPoint("a", i, Math.sin(i));
+        }
+        waitForTheOpenChart(chart);
+
+        Assertions.assertEquals(100_001, plot.getDataset().getItemCount(0));
+        Assertions.assertEquals(Math.sin(100_000), plot.getDataset().getYValue(0, 100_000), 1e-9);
+        Assertions.assertTrue(redraws[0] < 100, "not once for every point, but " + redraws[0] + " times");
+    }
+
+    @Test
+    public void testTheTimerBringsThePointsByItself() throws Exception {
+        SimpleChart chart = new SimpleChart("test");
+        XYPlot plot = chart.createChart().getXYPlot();
+        chart.addPoint("a", 1, 1);
+
+        long start = System.nanoTime();
+        while (plot.getDataset().getSeriesCount() == 0 && System.nanoTime() - start < 5_000_000_000L) {
+            Thread.sleep(SimpleChart.MILLISECONDS_BETWEEN_UPDATES);
+        }
+        // Read it on the Swing thread, where the chart is changed
+        int[] points = {0};
+        SwingUtilities.invokeAndWait(() -> points[0] = plot.getDataset().getItemCount(0));
+        Assertions.assertEquals(1, points[0]);
+    }
+
+    @Test
+    public void testANewUnitWhilePointsAreWaiting() throws Exception {
+        SimpleChart chart = new SimpleChart("test");
+        XYPlot plot = chart.createChart().getXYPlot();
+        chart.addPoint("a", new Duration(60, Duration.Unit.s), new Length(1, Length.Unit.km));
+        chart.setXAxis("Time", Duration.Unit.min);
+        chart.addPoint("a", new Duration(120, Duration.Unit.s), new Length(2, Length.Unit.km));
+        waitForTheOpenChart(chart);
+
+        Assertions.assertEquals(2, plot.getDataset().getItemCount(0), "each point once");
+        Assertions.assertEquals(1, plot.getDataset().getXValue(0, 0), 0.001);
+        Assertions.assertEquals(2, plot.getDataset().getXValue(0, 1), 0.001);
+    }
+
+    /** The open chart changes on the Swing thread, about 30 times a second. This gives it all changes so far now. */
+    private static void waitForTheOpenChart(SimpleChart chart) throws Exception {
+        SwingUtilities.invokeAndWait(chart::updateTheOpenChart);
     }
 }

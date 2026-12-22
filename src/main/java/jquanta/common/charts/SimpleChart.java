@@ -12,6 +12,10 @@ import org.jfree.data.xy.XYSeriesCollection;
 
 import java.awt.*;
 import java.awt.geom.Ellipse2D;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import javax.swing.*;
 
 /**
@@ -25,6 +29,11 @@ import javax.swing.*;
  *
  * Points with the same name are connected to a line. A name with only one point is drawn as a dot.
  *
+ * The chart is live: points that you add after show() appear in the open window. So you can watch a line grow while
+ * your program computes it, in an exercise or in a simulation. The window gets the new points about 30 times a second,
+ * all at once, so even many points stay fast. You may add points from any thread; the window is always changed on the
+ * Swing thread.
+ *
  * The real drawing is done by JFreeChart, see https://www.jfree.org/jfreechart/.
  */
 public class SimpleChart {
@@ -34,6 +43,9 @@ public class SimpleChart {
     };
     static final String LABEL_WITHOUT_UNIT = "Number";
 
+    /** How long new points wait before they go to the open chart together, so it isn't redrawn for every point. */
+    static final int MILLISECONDS_BETWEEN_UPDATES = 30;
+
     private static final Shape DOT = new Ellipse2D.Double(-6, -6, 12, 12);
 
     private final String title;
@@ -41,14 +53,26 @@ public class SimpleChart {
     private final Axis xAxis = new Axis("x");
     private final Axis yAxis = new Axis("y");
 
+    /** The chart in the window, after show() or createChart(). Change it only on the Swing thread. */
+    private Live live;
+
+    /** Points for the open chart that it doesn't have yet, in the units of the axes. */
+    private final List<NewPoint> waiting = new ArrayList<>();
+
+    /** If the open chart needs all its points again, after a new axis name or unit. */
+    private boolean newAxes;
+
+    private final Timer update = new Timer(MILLISECONDS_BETWEEN_UPDATES, tick -> updateTheOpenChart());
+
     public SimpleChart(String title) {
         this.title = title;
+        update.setRepeats(false);
     }
 
     /**
      * Adds a point to the line with this name. The first time you use a name, a new line is created.
      */
-    public void addPoint(String lineName, Quantity<?> x, Quantity<?> y) {
+    public synchronized void addPoint(String lineName, Quantity<?> x, Quantity<?> y) {
         xAxis.check(x);
         yAxis.check(y);
         if (xAxis.first == null) {
@@ -61,6 +85,11 @@ public class SimpleChart {
             lines.addSeries(new XYSeries(lineName, false));
         }
         lines.getSeries(lineName).add(x.si, y.si);
+
+        if (live != null) {
+            waiting.add(new NewPoint(lineName, xAxis.value(x.si), yAxis.value(y.si)));
+            planUpdate();
+        }
     }
 
     /**
@@ -74,29 +103,33 @@ public class SimpleChart {
      * Chooses the name and the unit of the horizontal axis, for example "Time" and Duration.Unit.min. You don't have to: without
      * this, the chart uses the standard (SI) unit.
      */
-    public void setXAxis(String name, UnitInterface<?> unit) {
+    public synchronized void setXAxis(String name, UnitInterface<?> unit) {
         xAxis.set(name, unit);
+        redraw();
     }
 
     /**
      * Chooses only the name of the horizontal axis. This is also what you need for plain numbers, such as "Ice cubes".
      */
-    public void setXAxis(String name) {
+    public synchronized void setXAxis(String name) {
         xAxis.set(name, null);
+        redraw();
     }
 
     /**
      * Chooses the name and the unit of the vertical axis, for example "Speed" and Speed.Unit.km_h.
      */
-    public void setYAxis(String name, UnitInterface<?> unit) {
+    public synchronized void setYAxis(String name, UnitInterface<?> unit) {
         yAxis.set(name, unit);
+        redraw();
     }
 
     /**
      * Chooses only the name of the vertical axis.
      */
-    public void setYAxis(String name) {
+    public synchronized void setYAxis(String name) {
         yAxis.set(name, null);
+        redraw();
     }
 
     /**
@@ -111,22 +144,128 @@ public class SimpleChart {
         return new ChartPanel(createChart());
     }
 
-    JFreeChart createChart() {
-        JFreeChart chart = ChartFactory.createXYLineChart(title, xAxis.label(), yAxis.label(), inChosenUnits());
+    /**
+     * Makes the chart. From now on, new points also go to this chart, on the Swing thread. show() calls this on the Swing
+     * thread; a test may call it from its own thread, as long as it reads the chart after the Swing thread is done.
+     */
+    synchronized JFreeChart createChart() {
+        XYSeriesCollection shownLines = inChosenUnits();
+        JFreeChart chart = ChartFactory.createXYLineChart(title, xAxis.label(), yAxis.label(), shownLines);
         XYLineAndShapeRenderer renderer = new XYLineAndShapeRenderer(true, false);
 
-        for (int i = 0; i < lines.getSeriesCount(); i++) {
-            renderer.setSeriesPaint(i, COLORS[i % COLORS.length]);
-            renderer.setSeriesStroke(i, new BasicStroke(3));
-            renderer.setSeriesShape(i, DOT);
-            renderer.setSeriesShapesVisible(i, lines.getItemCount(i) == 1);
+        for (int i = 0; i < shownLines.getSeriesCount(); i++) {
+            style(renderer, i, shownLines.getItemCount(i));
         }
 
         chart.getXYPlot().setRenderer(renderer);
         chart.getXYPlot().setBackgroundPaint(Color.WHITE);
         chart.getXYPlot().setDomainGridlinePaint(Color.LIGHT_GRAY);
         chart.getXYPlot().setRangeGridlinePaint(Color.LIGHT_GRAY);
+        live = new Live(chart, renderer);
+        // This chart already has every point
+        waiting.clear();
+        newAxes = false;
         return chart;
+    }
+
+    /** Gives line i its color, a thick stroke, and a dot when it has only one point. */
+    private static void style(XYLineAndShapeRenderer renderer, int i, int points) {
+        renderer.setSeriesPaint(i, COLORS[i % COLORS.length]);
+        renderer.setSeriesStroke(i, new BasicStroke(3));
+        renderer.setSeriesShape(i, DOT);
+        renderer.setSeriesShapesVisible(i, points == 1);
+    }
+
+    /** After a new axis name or unit, an open chart gets new labels, and all its points in the new unit. */
+    private void redraw() {
+        if (live != null) {
+            // All points come again, so the waiting ones too
+            newAxes = true;
+            waiting.clear();
+            planUpdate();
+        }
+    }
+
+    /** The open chart gets the changes soon, all together. Call this only while you hold the lock of this chart. */
+    private void planUpdate() {
+        if (!update.isRunning()) {
+            update.start();
+        }
+    }
+
+    /**
+     * Gives the open chart what changed since the last time. The timer runs this on the Swing thread; a test may run it
+     * there itself, so it doesn't have to wait.
+     */
+    void updateTheOpenChart() {
+        Live shown;
+        List<NewPoint> points;
+        XYSeriesCollection allPoints = null;
+        String xLabel = null;
+        String yLabel = null;
+        // Take the changes at one moment, so no point is lost or added twice
+        synchronized (this) {
+            shown = live;
+            points = List.copyOf(waiting);
+            waiting.clear();
+            if (newAxes) {
+                // All points come again, also the ones that were waiting
+                points = List.of();
+                allPoints = inChosenUnits();
+                xLabel = xAxis.label();
+                yLabel = yAxis.label();
+                newAxes = false;
+            }
+        }
+        if (shown == null) {
+            return;
+        }
+        if (allPoints != null) {
+            shown.replace(allPoints, xLabel, yLabel);
+        }
+        shown.add(points);
+    }
+
+    /** A point for the open chart, in the units of the axes. */
+    private record NewPoint(String lineName, double x, double y) {
+    }
+
+    /** The chart that is shown. Use it only on the Swing thread. */
+    private record Live(JFreeChart chart, XYLineAndShapeRenderer renderer) {
+
+        XYSeriesCollection lines() {
+            return (XYSeriesCollection) chart.getXYPlot().getDataset();
+        }
+
+        /** Adds the points quietly, and then tells the chart once for each line, so it is redrawn only once. */
+        void add(List<NewPoint> points) {
+            XYSeriesCollection shownLines = lines();
+            // The numbers of the lines, because a line counts as equal to another line with the same points
+            Set<Integer> changed = new LinkedHashSet<>();
+            for (NewPoint point : points) {
+                int i = shownLines.getSeriesIndex(point.lineName());
+                if (i < 0) {
+                    shownLines.addSeries(new XYSeries(point.lineName(), false));
+                    i = shownLines.getSeriesCount() - 1;
+                }
+                shownLines.getSeries(i).add(point.x(), point.y(), false);
+                changed.add(i);
+            }
+            for (int i : changed) {
+                XYSeries line = shownLines.getSeries(i);
+                line.fireSeriesChanged();
+                style(renderer, i, line.getItemCount());
+            }
+        }
+
+        void replace(XYSeriesCollection shownLines, String xLabel, String yLabel) {
+            chart.getXYPlot().setDataset(shownLines);
+            chart.getXYPlot().getDomainAxis().setLabel(xLabel);
+            chart.getXYPlot().getRangeAxis().setLabel(yLabel);
+            for (int i = 0; i < shownLines.getSeriesCount(); i++) {
+                style(renderer, i, shownLines.getItemCount(i));
+            }
+        }
     }
 
     /** The points are kept in standard units. Here they are converted to the units of the axes. */
