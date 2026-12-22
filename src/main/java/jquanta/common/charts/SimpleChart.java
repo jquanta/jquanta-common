@@ -74,7 +74,8 @@ public class SimpleChart {
     public synchronized void addPoint(String lineName, Quantity<?> x, Quantity<?> y) {
         xAxis.check(x);
         yAxis.check(y);
-        if (xAxis.first == null) {
+        boolean firstPoint = xAxis.first == null;
+        if (firstPoint) {
             xAxis.first = x;
             yAxis.first = y;
         }
@@ -85,7 +86,10 @@ public class SimpleChart {
         }
         lines.getSeries(lineName).add(x.si, y.si);
 
-        if (live != null) {
+        if (live != null && firstPoint) {
+            // Only now the axes know what they show, so the open chart gets its labels, with this point
+            redraw();
+        } else if (live != null) {
             waiting.add(new NewPoint(lineName, xAxis.value(x.si), yAxis.value(y.si)));
             planUpdate();
         }
@@ -153,12 +157,19 @@ public class SimpleChart {
         return chart;
     }
 
-    /// Gives line i its color, a thick stroke, and a dot when it has only one point.
+    /// Gives line i its color, a thick stroke, and a dot when it has only one point. Only what changes is set, because
+    /// every change makes the chart draw itself again.
     private static void style(XYLineAndShapeRenderer renderer, int i, int points) {
-        renderer.setSeriesPaint(i, COLORS[i % COLORS.length]);
-        renderer.setSeriesStroke(i, new BasicStroke(3));
-        renderer.setSeriesShape(i, DOT);
-        renderer.setSeriesShapesVisible(i, points == 1);
+        if (renderer.getSeriesPaint(i) == null) {
+            // false: the chart doesn't have to know yet, the line below tells it
+            renderer.setSeriesPaint(i, COLORS[i % COLORS.length], false);
+            renderer.setSeriesStroke(i, new BasicStroke(3), false);
+            renderer.setSeriesShape(i, DOT, false);
+        }
+        Boolean dot = points == 1;
+        if (!dot.equals(renderer.getSeriesShapesVisible(i))) {
+            renderer.setSeriesShapesVisible(i, dot);
+        }
     }
 
     /// After a new axis name or unit, an open chart gets new labels, and all its points in the new unit.
