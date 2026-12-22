@@ -11,6 +11,10 @@ Not released yet.
 - A description of every package in the Javadoc.
 - A footer with the license on every page of the Javadoc.
 
+### Fixed
+
+- `Probability.toString()` wrote 33,3% on a computer in Dutch or German, and 33.3% in English. Now it always writes 33.3%.
+
 ### Tests
 
 - Tests for nearly all of the code: 99% of the lines, up from 92%. The maps are tested without the internet.

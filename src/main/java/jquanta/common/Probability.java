@@ -1,5 +1,7 @@
 package jquanta.common;
 
+import java.util.Locale;
+
 /**
  * A chance between 0 (it never happens) and 1 (it always happens). Nothing else is possible.
  */
@@ -38,9 +40,9 @@ public record Probability(double value) {
         return new Probability(1 - Math.pow(1 - value, tries));
     }
 
-    /** As a percentage, for example 33.3%. */
+    /** As a percentage, for example 33.3%, always with a dot, whatever language the computer uses. */
     @Override
     public String toString() {
-        return String.format("%.1f%%", 100 * value);
+        return String.format(Locale.ENGLISH, "%.1f%%", 100 * value);
     }
 }
