@@ -43,6 +43,16 @@ jobs:
             echo "The tag is $GITHUB_REF_NAME, but pom.xml says $version"
             exit 1
           fi
+      - name: CHANGELOG.md says what changed in this version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$version" '/^## / { found = ($2 == v); next } found' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+            echo "::error::CHANGELOG.md has no part ## $version"; exit 1
+          fi
+          if grep -qi 'not released yet' "$RUNNER_TEMP/notes.md"; then
+            echo "::error::CHANGELOG.md still says that $version is not released yet"; exit 1
+          fi
       - name: Test, sign and publish
         # bc: sign in Java, so no gpg program and no password prompt.
         # The job waits until Maven Central has really published it.
@@ -54,7 +64,7 @@ jobs:
           CENTRAL_TOKEN: ${{ secrets.CENTRAL_TOKEN }}
           MAVEN_GPG_KEY: ${{ secrets.MAVEN_GPG_KEY }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
-      - name: A GitHub release, with notes from the pull requests
-        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+      - name: A GitHub release, with the notes from CHANGELOG.md
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --notes-file "$RUNNER_TEMP/notes.md"
         env:
           GH_TOKEN: ${{ github.token }}
