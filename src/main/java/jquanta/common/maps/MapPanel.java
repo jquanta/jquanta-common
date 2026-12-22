@@ -12,10 +12,8 @@ import java.nio.file.Path;
 import java.util.List;
 import javax.swing.*;
 
-/**
- * The map with everything that lies on top of it: the legend, the buttons, a message if something is wrong, and the
- * thanks to the makers of the map. They ask for that, and you see it on every map on the web.
- */
+/// The map with everything that lies on top of it: the legend, the buttons, a message if something is wrong, and the
+/// thanks to the makers of the map. They ask for that, and you see it on every map on the web.
 class MapPanel extends JPanel {
 
     private static final String NO_ANSWER = "There is no map right now. Is your internet on? Your own lines are still right.";
@@ -29,17 +27,17 @@ class MapPanel extends JPanel {
     private final JLabel logo = new JLabel(new Logo());
     private final Paper message = new Paper(new FlowLayout(FlowLayout.CENTER, 10, 6));
     private final JLabel messageText = new JLabel();
-    /** Without internet, it looks again after a while. */
+    /// Without internet, it looks again after a while.
     private final Timer again = new Timer(5000, _ -> repaint());
     private boolean missing;
-    /** Where the tiles are kept on your disk. */
+    /// Where the tiles are kept on your disk.
     private final Path folder;
 
     MapPanel(List<MapView.Layer> layers) {
         this(layers, TileStore.FOLDER);
     }
 
-    /** For the tests: with the tiles in another folder. */
+    /// For the tests: with the tiles in another folder.
     MapPanel(List<MapView.Layer> layers, Path folder) {
         super(null);
         this.folder = folder;
@@ -58,7 +56,7 @@ class MapPanel extends JPanel {
         }
     }
 
-    /** With a token, the map is Mapbox. Without one, or if there is something wrong with it, it is OpenStreetMap. */
+    /// With a token, the map is Mapbox. Without one, or if there is something wrong with it, it is OpenStreetMap.
     void start(MapboxToken token) {
         TileStore tiles;
         if (token.isPublic()) {
@@ -75,7 +73,7 @@ class MapPanel extends JPanel {
         Thread.ofVirtual().start(tiles::clean);
     }
 
-    /** For the tests: with tiles that don't come from the internet. */
+    /// For the tests: with tiles that don't come from the internet.
     void start(MapSource source, LocalCache tiles, int width, int height) {
         setSize(width, height);
         show(source, tiles);
@@ -89,7 +87,7 @@ class MapPanel extends JPanel {
         return tiles;
     }
 
-    /** What the map does when a tile comes, or doesn't come. Not private, so the tests can call it. */
+    /// What the map does when a tile comes, or doesn't come. Not private, so the tests can call it.
     void hear(TileStore.Answer answer, MapboxToken token) {
         switch (answer) {
             case TILE -> {
@@ -141,7 +139,7 @@ class MapPanel extends JPanel {
         return button;
     }
 
-    /** Everything that the mouse can do, also with the keyboard. */
+    /// Everything that the mouse can do, also with the keyboard.
     private void addKeys() {
         for (char plus : new char[] {'+', '='}) {
             addKey(KeyStroke.getKeyStroke(plus), () -> map.zoom(-1));
@@ -200,7 +198,7 @@ class MapPanel extends JPanel {
         return legend;
     }
 
-    /** The map fills the panel. Everything else has its own corner. */
+    /// The map fills the panel. Everything else has its own corner.
     @Override
     public void doLayout() {
         int right = getWidth() - GAP;
@@ -219,13 +217,13 @@ class MapPanel extends JPanel {
         }
     }
 
-    /** The parts lie on top of the map, so they have to be drawn again together with it. */
+    /// The parts lie on top of the map, so they have to be drawn again together with it.
     @Override
     public boolean isOptimizedDrawingEnabled() {
         return false;
     }
 
-    /** White, but you can see a little of the map through it. */
+    /// White, but you can see a little of the map through it.
     private static class Paper extends JPanel {
 
         Paper(LayoutManager layout) {
@@ -259,7 +257,7 @@ class MapPanel extends JPanel {
         }
     }
 
-    /** The logo of Mapbox. The picture has three times as many pixels, so that it is sharp on every screen. */
+    /// The logo of Mapbox. The picture has three times as many pixels, so that it is sharp on every screen.
     private static class Logo implements Icon {
 
         private final Image picture = new ImageIcon(MapPanel.class.getResource("mapbox-logo.png")).getImage();

@@ -7,15 +7,13 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * Finds your Mapbox token. It looks in the environment variable MAPBOX_ACCESS_TOKEN first. After that, it looks for a
- * file with the name .env, in the folder where your program runs and in all folders above it.
- *
- * A token is a secret. So it is never part of a message, and it is not in the text of this record.
- *
- * @param value the token itself, or empty if you have none
- * @param place where it was found, for messages
- */
+/// Finds your Mapbox token. It looks in the environment variable MAPBOX_ACCESS_TOKEN first. After that, it looks for a
+/// file with the name .env, in the folder where your program runs and in all folders above it.
+///
+/// A token is a secret. So it is never part of a message, and it is not in the text of this record.
+///
+/// @param value the token itself, or empty if you have none
+/// @param place where it was found, for messages
 record MapboxToken(String value, String place) {
 
     static final String NAME = "MAPBOX_ACCESS_TOKEN";
@@ -60,7 +58,7 @@ record MapboxToken(String value, String place) {
         return !value.isEmpty();
     }
 
-    /** Public tokens start with pk. A secret token (sk) can change your account, so it doesn't belong here. */
+    /// Public tokens start with pk. A secret token (sk) can change your account, so it doesn't belong here.
     boolean isPublic() {
         return value.matches("pk\\.[A-Za-z0-9._-]+");
     }

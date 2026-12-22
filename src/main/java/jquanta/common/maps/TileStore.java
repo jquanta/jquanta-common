@@ -25,12 +25,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
-/**
- * Gets the tiles of a map from the internet, and keeps them on your disk for as long as the maker of the map wants.
- *
- * JXMapViewer2 can do this too. But it writes the full address of a tile in the names of its files and in its messages,
- * and the address of Mapbox contains your token. Here, the token is only added at the very last moment.
- */
+/// Gets the tiles of a map from the internet, and keeps them on your disk for as long as the maker of the map wants.
+///
+/// JXMapViewer2 can do this too. But it writes the full address of a tile in the names of its files and in its messages,
+/// and the address of Mapbox contains your token. Here, the token is only added at the very last moment.
 class TileStore implements LocalCache {
 
     enum Answer { TILE, REFUSED, NOTHING }
@@ -48,10 +46,8 @@ class TileStore implements LocalCache {
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     private volatile boolean refused;
 
-    /**
-     * @param token    is added to every address, or empty if the source needs no token
-     * @param listener hears for every tile how it went
-     */
+    /// @param token    is added to every address, or empty if the source needs no token
+    /// @param listener hears for every tile how it went
     TileStore(Path folder, String token, boolean softColors, Consumer<Answer> listener) {
         this.folder = folder;
         this.token = token;
@@ -70,7 +66,7 @@ class TileStore implements LocalCache {
         return new ByteArrayInputStream(tile);
     }
 
-    /** Nothing to do: get already kept the tile. */
+    /// Nothing to do: get already kept the tile.
     @Override
     public void put(URL address, InputStream tile) {
     }
@@ -79,7 +75,7 @@ class TileStore implements LocalCache {
         return folder.resolve(address.getHost() + address.getPath());
     }
 
-    /** The date of the file is not when it was made, but until when we can use it. */
+    /// The date of the file is not when it was made, but until when we can use it.
     private static byte[] read(Path file) {
         try {
             return isTooOld(file) ? null : Files.readAllBytes(file);
@@ -92,7 +88,7 @@ class TileStore implements LocalCache {
         return Files.getLastModifiedTime(file).toInstant().isBefore(Instant.now());
     }
 
-    /** An error never tells the address, because of the token. */
+    /// An error never tells the address, because of the token.
     private byte[] download(URL address, Path file) throws IOException {
         if (refused) {
             throw new IOException("The token was refused");
@@ -120,7 +116,7 @@ class TileStore implements LocalCache {
         return tile;
     }
 
-    /** How long we can keep a tile. The server tells it. */
+    /// How long we can keep a tile. The server tells it.
     private static Duration age(HttpResponse<?> response) {
         Matcher matcher = MAX_AGE.matcher(response.headers().firstValue("Cache-Control").orElse(""));
         return matcher.find() ? Duration.ofSeconds(Long.parseLong(matcher.group(1))) : ONE_DAY;
@@ -139,7 +135,7 @@ class TileStore implements LocalCache {
         }
     }
 
-    /** Throws away the tiles that are too old. */
+    /// Throws away the tiles that are too old.
     void clean() {
         if (!Files.isDirectory(folder)) {
             return;
@@ -156,7 +152,7 @@ class TileStore implements LocalCache {
         }
     }
 
-    /** Makes the colors softer and lighter, so that your own lines stand out. */
+    /// Makes the colors softer and lighter, so that your own lines stand out.
     private static byte[] soften(byte[] tile) throws IOException {
         BufferedImage image = ImageIO.read(new ByteArrayInputStream(tile));
         if (image == null) {

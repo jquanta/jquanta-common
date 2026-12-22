@@ -17,18 +17,16 @@ import java.util.Locale;
 import java.util.Map;
 import javax.swing.*;
 
-/**
- * Shows how things move, in three steps: create it, add points, show it. It works like {@link SimpleChart}.
- *
- * <pre>
- * SimpleAnimation animation = new SimpleAnimation("My animation");
- * animation.addPoint("Name of the ball", time, height);
- * animation.show();
- * </pre>
- *
- * A second in your program takes a second on the screen. Every ball draws a thin line, with a mark at equal moments. So if
- * the marks are further apart, the ball goes faster.
- */
+/// Shows how things move, in three steps: create it, add points, show it. It works like [SimpleChart].
+///
+/// ```
+/// SimpleAnimation animation = new SimpleAnimation("My animation");
+/// animation.addPoint("Name of the ball", time, height);
+/// animation.show();
+/// ```
+///
+/// A second in your program takes a second on the screen. Every ball draws a thin line, with a mark at equal moments. So if
+/// the marks are further apart, the ball goes faster.
 public class SimpleAnimation {
 
     private static final int MARGIN = 70;
@@ -47,22 +45,21 @@ public class SimpleAnimation {
     private boolean sideways;
     private double pace = 1;
 
+    /// A new, empty animation. Nothing is shown until you call [#show()].
+    ///
+    /// @param title the title of the window
     public SimpleAnimation(String title) {
         this.title = title;
     }
 
-    /**
-     * Adds a moment to the ball with this name, for something that only goes up or down. The first time you use a name, a
-     * new ball is created. The balls are next to each other, so you can compare them.
-     */
+    /// Adds a moment to the ball with this name, for something that only goes up or down. The first time you use a name, a
+    /// new ball is created. The balls are next to each other, so you can compare them.
     public void addPoint(String ballName, Duration time, Length height) {
         add(ballName, new Snapshot(time.si, 0, height.si), false);
     }
 
-    /**
-     * Adds a moment to the ball with this name, for something that also goes sideways. A meter is equally long in both
-     * directions, so you see the real shape of its path.
-     */
+    /// Adds a moment to the ball with this name, for something that also goes sideways. A meter is equally long in both
+    /// directions, so you see the real shape of its path.
     public void addPoint(String ballName, Duration time, Length distance, Length height) {
         add(ballName, new Snapshot(time.si, distance.si, height.si), true);
     }
@@ -82,9 +79,7 @@ public class SimpleAnimation {
         snapshots.add(snapshot);
     }
 
-    /**
-     * Plays the animation faster or slower than in reality: 10 is ten times as fast, and 0.1 is ten times as slow.
-     */
+    /// Plays the animation faster or slower than in reality: 10 is ten times as fast, and 0.1 is ten times as slow.
     public void setPace(double pace) {
         if (!(pace > 0)) {
             throw new IllegalArgumentException("The pace must be more than 0, and not " + NUMBER.format(pace) + ".");
@@ -92,9 +87,7 @@ public class SimpleAnimation {
         this.pace = pace;
     }
 
-    /**
-     * Opens a window, and plays the animation. The program stops when you close the window.
-     */
+    /// Opens a window, and plays the animation. The program stops when you close the window.
     public void show() {
         if (balls.isEmpty()) {
             throw new IllegalStateException("There is nothing to show yet. First add points to the animation.");
@@ -106,7 +99,7 @@ public class SimpleAnimation {
         });
     }
 
-    /** What the window shows: the animation, with a button below it to play it again. */
+    /// What the window shows: the animation, with a button below it to play it again.
     JPanel inside(Player player) {
         JButton again = new JButton("Again");
         again.addActionListener(click -> player.play());
@@ -119,17 +112,17 @@ public class SimpleAnimation {
         return inside;
     }
 
-    /** When the last ball stops. */
+    /// When the last ball stops.
     double end() {
         return balls.values().stream().mapToDouble(snapshots -> snapshots.getLast().seconds).max().orElse(0);
     }
 
-    /** Which moment of the animation to show, if it has been playing for so many nanoseconds. */
+    /// Which moment of the animation to show, if it has been playing for so many nanoseconds.
     double secondsAfter(long nanoseconds) {
         return Math.min(end(), nanoseconds / 1e9 * pace);
     }
 
-    /** Where a ball is at this time, in meters. Between two points, it goes in a straight line from one to the other. */
+    /// Where a ball is at this time, in meters. Between two points, it goes in a straight line from one to the other.
     Point2D positionAt(String ballName, double seconds) {
         List<Snapshot> snapshots = balls.get(ballName);
         Snapshot before = snapshots.getFirst();
@@ -145,7 +138,7 @@ public class SimpleAnimation {
         return before.position();
     }
 
-    /** Draws one moment of the animation. */
+    /// Draws one moment of the animation.
     void draw(Graphics2D g, int width, int height, double seconds) {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
@@ -195,7 +188,7 @@ public class SimpleAnimation {
         return pace > 1 ? ", " + NUMBER.format(pace) + " times as fast" : ", " + NUMBER.format(1 / pace) + " times as slow";
     }
 
-    /** The way that a ball has gone until now. */
+    /// The way that a ball has gone until now.
     private Shape trail(View view, int number, String name, double seconds) {
         Path2D trail = new Path2D.Double();
         Point2D start = view.pixel(number, balls.get(name).getFirst().position());
@@ -212,7 +205,7 @@ public class SimpleAnimation {
         return trail;
     }
 
-    /** Below its own column, or in a list in the corner if the balls also go sideways. */
+    /// Below its own column, or in a list in the corner if the balls also go sideways.
     private void drawName(Graphics2D g, View view, int number, String name) {
         g.setFont(g.getFont().deriveFont(Font.BOLD, 16f));
         int textWidth = g.getFontMetrics().stringWidth(name);
@@ -223,7 +216,7 @@ public class SimpleAnimation {
         }
     }
 
-    /** A line with a number for every few meters, and a green one for the ground. */
+    /// A line with a number for every few meters, and a green one for the ground.
     private void drawLines(Graphics2D g, View view) {
         g.setFont(g.getFont().deriveFont(Font.PLAIN, 13f));
         int lines = Math.clamp(Math.round((view.y(view.bottom) - view.y(view.top)) / PIXELS_PER_LINE), 1, MOST_LINES);
@@ -252,7 +245,7 @@ public class SimpleAnimation {
         return new Ellipse2D.Double(middle.getX() - radius, middle.getY() - radius, 2 * radius, 2 * radius);
     }
 
-    /** The smallest step such as 1, 2, 5, 10, 20 or 0.5 that divides this range in at most so many parts. */
+    /// The smallest step such as 1, 2, 5, 10, 20 or 0.5 that divides this range in at most so many parts.
     static double niceStep(double range, int mostParts) {
         if (range <= 0) {
             return 0;
@@ -266,7 +259,7 @@ public class SimpleAnimation {
         return 10 * power;
     }
 
-    /** Where a ball is at one moment, in seconds and meters. */
+    /// Where a ball is at one moment, in seconds and meters.
     private record Snapshot(double seconds, double distance, double height) {
 
         Point2D position() {
@@ -274,7 +267,7 @@ public class SimpleAnimation {
         }
     }
 
-    /** Translates meters to places on the screen. The ground is always visible, and a meter is as long sideways as up. */
+    /// Translates meters to places on the screen. The ground is always visible, and a meter is as long sideways as up.
     class View {
 
         private final int width;
@@ -311,14 +304,14 @@ public class SimpleAnimation {
             return height - MARGIN - (meters - bottom) * pixelsPerMeter;
         }
 
-        /** Balls that only go up and down each have their own column. */
+        /// Balls that only go up and down each have their own column.
         Point2D pixel(int number, Point2D position) {
             double column = MARGIN + (width - 2.0 * MARGIN) * (number + 1) / (balls.size() + 1);
             return new Point2D.Double(sideways ? x(position.getX()) : column, y(position.getY()));
         }
     }
 
-    /** Shows the moment that belongs to the time on a real clock, so a slow computer doesn't make the ball fall slower. */
+    /// Shows the moment that belongs to the time on a real clock, so a slow computer doesn't make the ball fall slower.
     class Player extends JPanel {
 
         final Timer timer = new Timer(MILLISECONDS_PER_PICTURE, tick -> next(System.nanoTime()));
@@ -330,7 +323,7 @@ public class SimpleAnimation {
             timer.start();
         }
 
-        /** Goes to the moment that belongs to this time on the clock of the computer, in nanoseconds. */
+        /// Goes to the moment that belongs to this time on the clock of the computer, in nanoseconds.
         void next(long now) {
             seconds = secondsAfter(now - start);
             if (seconds == end()) {
@@ -344,7 +337,7 @@ public class SimpleAnimation {
             draw((Graphics2D) g.create(), getWidth(), getHeight(), seconds);
         }
 
-        /** The window closes, so stop. Otherwise the program would keep going. */
+        /// The window closes, so stop. Otherwise the program would keep going.
         @Override
         public void removeNotify() {
             timer.stop();

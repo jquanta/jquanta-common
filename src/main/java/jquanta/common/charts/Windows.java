@@ -2,16 +2,14 @@ package jquanta.common.charts;
 
 import javax.swing.*;
 
-/**
- * Opens the windows of the charts, the drawings and the animations. Everything inside a window is made somewhere else, so
- * it can be tested on a computer without a screen. Only this needs a screen.
- */
+/// Opens the windows of the charts, the drawings and the animations. Everything inside a window is made somewhere else, so
+/// it can be tested on a computer without a screen. Only this needs a screen.
 final class Windows {
 
     private Windows() {
     }
 
-    /** Opens a window with this inside, in the middle of the screen. The program stops when you close the last window. */
+    /// Opens a window with this inside, in the middle of the screen. The program stops when you close the last window.
     static JFrame open(String title, JComponent inside, int width, int height) {
         JFrame window = new JFrame(title);
         window.add(inside);

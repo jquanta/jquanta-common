@@ -4,13 +4,11 @@ import java.awt.geom.Path2D;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Makes the shape of a route, and of the zone around it. They are in the coordinates of Mercator, so they are right at
- * every zoom level.
- */
+/// Makes the shape of a route, and of the zone around it. They are in the coordinates of Mercator, so they are right at
+/// every zoom level.
 final class Shapes {
 
-    /** A circle is drawn as a figure with this many corners. */
+    /// A circle is drawn as a figure with this many corners.
     private static final int CORNERS = 72;
 
     private record Point(double x, double y, double meter) {
@@ -27,10 +25,8 @@ final class Shapes {
         return line;
     }
 
-    /**
-     * Every point closer to the route than this distance: a circle around every place, and a strip along every line. They
-     * overlap, and that is no problem. All of them go around in the same direction, so together they are filled once.
-     */
+    /// Every point closer to the route than this distance: a circle around every place, and a strip along every line. They
+    /// overlap, and that is no problem. All of them go around in the same direction, so together they are filled once.
     static Path2D zone(GeoCorridor corridor, double meters) {
         Path2D zone = new Path2D.Double(Path2D.WIND_NON_ZERO);
         List<Point> points = points(corridor);

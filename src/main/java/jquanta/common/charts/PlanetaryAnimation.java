@@ -22,20 +22,18 @@ import java.util.Map;
 import java.util.Random;
 import javax.swing.*;
 
-/**
- * Shows how stars, planets, moons and satellites move. It works like {@link SimpleAnimation}: create it, add points, show it.
- *
- * <pre>
- * PlanetaryAnimation animation = new PlanetaryAnimation("My animation");
- * animation.addPoint("Earth", Duration.ZERO, Length.ZERO, Length.ZERO);
- * animation.setRadius("Earth", SolarSystem.EARTH.radius());
- * animation.addPoint("Satellite", time, x, y);
- * animation.show();
- * </pre>
- *
- * There is no ground and no up or down here. The clock and the scale choose their own units, from meters to the distance between
- * the Earth and the Sun.
- */
+/// Shows how stars, planets, moons and satellites move. It works like [SimpleAnimation]: create it, add points, show it.
+///
+/// ```
+/// PlanetaryAnimation animation = new PlanetaryAnimation("My animation");
+/// animation.addPoint("Earth", Duration.ZERO, Length.ZERO, Length.ZERO);
+/// animation.setRadius("Earth", SolarSystem.EARTH.radius());
+/// animation.addPoint("Satellite", time, x, y);
+/// animation.show();
+/// ```
+///
+/// There is no ground and no up or down here. The clock and the scale choose their own units, from meters to the distance between
+/// the Earth and the Sun.
 public class PlanetaryAnimation {
 
     static final Color SPACE = new Color(0x0B0E1A);
@@ -68,14 +66,15 @@ public class PlanetaryAnimation {
     private LocalDate startDate;
     private Camera camera;
 
+    /// A new, empty animation. Nothing is shown until you call [#show()].
+    ///
+    /// @param title the title of the window
     public PlanetaryAnimation(String title) {
         this.title = title;
     }
 
-    /**
-     * Adds a moment to the body with this name. The first time you use a name, a new body is created. A body with only one point
-     * stands still. The animation starts at time 0. Points before that only give the body a tail at the start.
-     */
+    /// Adds a moment to the body with this name. The first time you use a name, a new body is created. A body with only one point
+    /// stands still. The animation starts at time 0. Points before that only give the body a tail at the start.
     public void addPoint(String bodyName, Duration time, Length x, Length y) {
         List<Snapshot> snapshots = bodies.computeIfAbsent(bodyName, name -> new ArrayList<>());
         if (!snapshots.isEmpty() && time.si < snapshots.getLast().seconds) {
@@ -88,12 +87,12 @@ public class PlanetaryAnimation {
         camera = null;
     }
 
-    /** Draws a body in this color. Without this, it gets one that the others don't have yet. */
+    /// Draws a body in this color. Without this, it gets one that the others don't have yet.
     public void setColor(String bodyName, Color color) {
         colors.put(bodyName, color);
     }
 
-    /** Draws a body in its real size. Without this, or if it would be too small to see, it is a dot. */
+    /// Draws a body in its real size. Without this, or if it would be too small to see, it is a dot.
     public void setRadius(String bodyName, Length radius) {
         if (!radius.gt0()) {
             throw new IllegalArgumentException("The radius of " + bodyName + " must be more than 0, and not " + radius + ".");
@@ -102,7 +101,7 @@ public class PlanetaryAnimation {
         camera = null;
     }
 
-    /** How long you want to look at the whole animation. Without this, it takes 20 seconds. */
+    /// How long you want to look at the whole animation. Without this, it takes 20 seconds.
     public void setPlayingTime(Duration playingTime) {
         if (!playingTime.gt0()) {
             throw new IllegalArgumentException("The playing time must be more than 0, and not " + playingTime + ".");
@@ -110,7 +109,7 @@ public class PlanetaryAnimation {
         playingSeconds = playingTime.si;
     }
 
-    /** Shows only the last part of the way that a body has gone, for example the last 100 days. */
+    /// Shows only the last part of the way that a body has gone, for example the last 100 days.
     public void setTail(Duration tail) {
         if (!tail.gt0()) {
             throw new IllegalArgumentException("The tail must be more than 0, and not " + tail + ".");
@@ -118,7 +117,7 @@ public class PlanetaryAnimation {
         tailSeconds = tail.si;
     }
 
-    /** Does the same for one body. With the time of one round, you see the whole orbit of a planet. */
+    /// Does the same for one body. With the time of one round, you see the whole orbit of a planet.
     public void setTail(String bodyName, Duration tail) {
         if (!tail.gt0()) {
             throw new IllegalArgumentException("The tail of " + bodyName + " must be more than 0, and not " + tail + ".");
@@ -126,16 +125,14 @@ public class PlanetaryAnimation {
         tails.put(bodyName, tail.si);
     }
 
-    /** Shows lines with the distance to the middle. Normally, there is only a small scale in the corner. */
+    /// Shows lines with the distance to the middle. Normally, there is only a small scale in the corner.
     public void showAxes() {
         axes = true;
         checkDistances();
     }
 
-    /**
-     * Draws everything closer to the point (0, 0), and what is far away the most. Something that is 4 times as far, looks only 2
-     * times as far. So you can see all planets at once, but the distances and the sizes are not real anymore.
-     */
+    /// Draws everything closer to the point (0, 0), and what is far away the most. Something that is 4 times as far, looks only 2
+    /// times as far. So you can see all planets at once, but the distances and the sizes are not real anymore.
     public void squeezeDistances() {
         squeezed = true;
         camera = null;
@@ -148,25 +145,23 @@ public class PlanetaryAnimation {
         }
     }
 
-    /** Shows a date instead of a clock. The animation starts at the beginning of this day. */
+    /// Shows a date instead of a clock. The animation starts at the beginning of this day.
     public void setStartDate(LocalDate date) {
         startDate = date;
     }
 
-    /** Starts again at the end, until you close the window. */
+    /// Starts again at the end, until you close the window.
     public void repeat() {
         repeating = true;
     }
 
-    /** Zooms in and out, so you see where the bodies are now. Normally, you see everywhere that they will go. */
+    /// Zooms in and out, so you see where the bodies are now. Normally, you see everywhere that they will go.
     public void followBodies() {
         following = true;
         camera = null;
     }
 
-    /**
-     * Opens a window, and plays the animation. The program stops when you close the window.
-     */
+    /// Opens a window, and plays the animation. The program stops when you close the window.
     public void show() {
         if (bodies.isEmpty()) {
             throw new IllegalStateException("There is nothing to show yet. First add points to the animation.");
@@ -178,7 +173,7 @@ public class PlanetaryAnimation {
         });
     }
 
-    /** What the window shows: the animation, with a button below it to play it again. */
+    /// What the window shows: the animation, with a button below it to play it again.
     JPanel inside(Player player) {
         JButton again = new JButton("Again");
         again.addActionListener(click -> player.play());
@@ -192,18 +187,18 @@ public class PlanetaryAnimation {
         return inside;
     }
 
-    /** When the last body stops. */
+    /// When the last body stops.
     double end() {
         return bodies.values().stream().mapToDouble(snapshots -> snapshots.getLast().seconds).max().orElse(0);
     }
 
-    /** Which moment of the animation to show, if it has been playing for so many nanoseconds. */
+    /// Which moment of the animation to show, if it has been playing for so many nanoseconds.
     double secondsAfter(long nanoseconds) {
         double part = nanoseconds / 1e9 / playingSeconds;
         return (repeating ? part % 1 : Math.min(1, part)) * end();
     }
 
-    /** Where a body is at this time, in meters. Between two points, it goes in a straight line from one to the other. */
+    /// Where a body is at this time, in meters. Between two points, it goes in a straight line from one to the other.
     Point2D positionAt(String bodyName, double seconds) {
         List<Snapshot> snapshots = bodies.get(bodyName);
         if (seconds <= snapshots.getFirst().seconds) {
@@ -229,12 +224,12 @@ public class PlanetaryAnimation {
         return new Point2D.Double(from.x + part * (to.x - from.x), from.y + part * (to.y - from.y));
     }
 
-    /** Where to draw a body: in its real place, or closer to the middle. */
+    /// Where to draw a body: in its real place, or closer to the middle.
     Point2D placeAt(String bodyName, double seconds) {
         return place(positionAt(bodyName, seconds));
     }
 
-    /** In meters. If the distances are not real, the size isn't either, and then everything is a dot. */
+    /// In meters. If the distances are not real, the size isn't either, and then everything is a dot.
     private double realRadius(String bodyName) {
         return squeezed ? 0 : radii.getOrDefault(bodyName, 0.0);
     }
@@ -248,7 +243,7 @@ public class PlanetaryAnimation {
         return new Point2D.Double(position.getX() * part, position.getY() * part);
     }
 
-    /** Draws one moment of the animation. */
+    /// Draws one moment of the animation.
     void draw(Graphics2D g, int width, int height, double seconds) {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
@@ -278,7 +273,7 @@ public class PlanetaryAnimation {
         }
     }
 
-    /** The same stars every time, so they stand still. */
+    /// The same stars every time, so they stand still.
     static void drawSky(Graphics2D g, int width, int height) {
         g.setColor(SPACE);
         g.fillRect(0, 0, width, height);
@@ -315,7 +310,7 @@ public class PlanetaryAnimation {
         }
     }
 
-    /** In pieces, from old to new. An old piece is thinner, and almost as dark as space. */
+    /// In pieces, from old to new. An old piece is thinner, and almost as dark as space.
     private void drawTail(Graphics2D g, View view, String name, Color color, double seconds) {
         double tail = tails.getOrDefault(name, tailSeconds);
         double first = bodies.get(name).getFirst().seconds;
@@ -346,7 +341,7 @@ public class PlanetaryAnimation {
         }
     }
 
-    /** A ball with light on one side, and a glow around it. */
+    /// A ball with light on one side, and a glow around it.
     static void drawBody(Graphics2D g, Point2D place, double radius, Color color) {
         double glow = radius + Math.clamp(radius * 0.2, 22, 60);
         float edge = (float) (radius / glow);
@@ -361,7 +356,7 @@ public class PlanetaryAnimation {
         g.fill(circle(place, radius));
     }
 
-    /** Next to a dot, or inside a large body. If there is already another name or dot, it moves up or down. */
+    /// Next to a dot, or inside a large body. If there is already another name or dot, it moves up or down.
     static void drawNames(Graphics2D g, int width, List<Spot> spots) {
         g.setFont(font(Font.PLAIN, 15));
         FontMetrics metrics = g.getFontMetrics();
@@ -409,14 +404,14 @@ public class PlanetaryAnimation {
         }
     }
 
-    /** If the days go by too quickly to read, you only see the month, or even only the year. */
+    /// If the days go by too quickly to read, you only see the month, or even only the year.
     String dateText(double seconds, double perSecond) {
         String pattern = perSecond > Clock.YEARS.seconds ? "yyyy" : perSecond > 30 * Clock.DAYS.seconds ? "MMMM yyyy" : "d MMMM yyyy";
         return startDate.plusDays((long) Math.floor(seconds / Clock.DAYS.seconds))
                 .format(DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH));
     }
 
-    /** A short line in the corner, with its length in reality. */
+    /// A short line in the corner, with its length in reality.
     static void drawScale(Graphics2D g, int width, int height, double pixelsPerMeter) {
         double widest = width / pixelsPerMeter / 4;
         Distance unit = Distance.bestFor(widest);
@@ -445,18 +440,18 @@ public class PlanetaryAnimation {
         return new Color(color.getRed(), color.getGreen(), color.getBlue(), alpha);
     }
 
-    /** A part of the first color, and the rest of the second. */
+    /// A part of the first color, and the rest of the second.
     static Color mix(Color first, Color second, double part) {
         return new Color((int) (first.getRed() * part + second.getRed() * (1 - part)),
                 (int) (first.getGreen() * part + second.getGreen() * (1 - part)),
                 (int) (first.getBlue() * part + second.getBlue() * (1 - part)));
     }
 
-    /** Where a body is on the screen, and how large it is there. */
+    /// Where a body is on the screen, and how large it is there.
     record Spot(String name, Color color, Point2D place, double radius) {
     }
 
-    /** Where a body is at one moment, in seconds and meters. */
+    /// Where a body is at one moment, in seconds and meters.
     private record Snapshot(double seconds, double x, double y) {
 
         Point2D position() {
@@ -464,7 +459,7 @@ public class PlanetaryAnimation {
         }
     }
 
-    /** The units of the clock. It uses the same one during the whole animation. */
+    /// The units of the clock. It uses the same one during the whole animation.
     enum Clock {
         SECONDS(1, "second"), MINUTES(60, "minute"), HOURS(3600, "hour"), DAYS(86_400, "day"), YEARS(365.25 * 86_400, "year");
 
@@ -476,7 +471,7 @@ public class PlanetaryAnimation {
             this.name = name;
         }
 
-        /** The largest unit that fits at least three times. */
+        /// The largest unit that fits at least three times.
         static Clock bestFor(double seconds) {
             Clock best = SECONDS;
             for (Clock unit : values()) {
@@ -492,7 +487,7 @@ public class PlanetaryAnimation {
         }
     }
 
-    /** The units of the scale and the axes. */
+    /// The units of the scale and the axes.
     enum Distance {
         METER(1, "m"), KILOMETER(1e3, "km"), MILLION_KILOMETERS(1e9, "million km"),
         EARTH_TO_SUN(149_597_870_700.0, "times the distance from the Earth to the Sun");
@@ -505,7 +500,7 @@ public class PlanetaryAnimation {
             this.name = name;
         }
 
-        /** The largest unit that fits, but a half is also good. */
+        /// The largest unit that fits, but a half is also good.
         static Distance bestFor(double meters) {
             Distance best = METER;
             for (Distance unit : values()) {
@@ -522,10 +517,8 @@ public class PlanetaryAnimation {
         }
     }
 
-    /**
-     * Decides which part of space you see. If it follows the bodies, it looks a bit ahead and back. So it moves slowly, and never
-     * loses anybody.
-     */
+    /// Decides which part of space you see. If it follows the bodies, it looks a bit ahead and back. So it moves slowly, and never
+    /// loses anybody.
     private class Camera {
 
         private static final int SAMPLES = 1200;
@@ -589,7 +582,7 @@ public class PlanetaryAnimation {
             }
         }
 
-        /** Every value becomes the average of the values around it. */
+        /// Every value becomes the average of the values around it.
         private static void smooth(double[] values) {
             double[] old = values.clone();
             for (int i = 0; i <= SAMPLES; i++) {
@@ -611,7 +604,7 @@ public class PlanetaryAnimation {
         }
     }
 
-    /** Translates meters to places on the screen. A meter is equally long in both directions. */
+    /// Translates meters to places on the screen. A meter is equally long in both directions.
     class View {
 
         private final int width;
@@ -647,7 +640,7 @@ public class PlanetaryAnimation {
             return new Point2D.Double(x(position.getX()), y(position.getY()));
         }
 
-        /** How large a body is on the screen. */
+        /// How large a body is on the screen.
         double radius(String name) {
             return Math.max(DOT_RADIUS, realRadius(name) * pixelsPerMeter);
         }
@@ -669,7 +662,7 @@ public class PlanetaryAnimation {
         }
     }
 
-    /** Shows the moment that belongs to the time on a real clock, so a slow computer doesn't make the planets go slower. */
+    /// Shows the moment that belongs to the time on a real clock, so a slow computer doesn't make the planets go slower.
     class Player extends JPanel {
 
         final Timer timer = new Timer(MILLISECONDS_PER_PICTURE, tick -> next(System.nanoTime()));
@@ -681,7 +674,7 @@ public class PlanetaryAnimation {
             timer.start();
         }
 
-        /** Goes to the moment that belongs to this time on the clock of the computer, in nanoseconds. */
+        /// Goes to the moment that belongs to this time on the clock of the computer, in nanoseconds.
         void next(long now) {
             seconds = secondsAfter(now - start);
             if (seconds == end() && !repeating) {
@@ -695,7 +688,7 @@ public class PlanetaryAnimation {
             draw((Graphics2D) g.create(), getWidth(), getHeight(), seconds);
         }
 
-        /** The window closes, so stop. Otherwise the program would keep going. */
+        /// The window closes, so stop. Otherwise the program would keep going.
         @Override
         public void removeNotify() {
             timer.stop();

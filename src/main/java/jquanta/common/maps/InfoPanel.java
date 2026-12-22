@@ -4,9 +4,7 @@ import java.awt.*;
 import java.util.List;
 import javax.swing.*;
 
-/**
- * The panel next to the map, with the numbers and texts that belong to it.
- */
+/// The panel next to the map, with the numbers and texts that belong to it.
 class InfoPanel extends JPanel {
 
     record Info(String name, String text) {
@@ -26,7 +24,7 @@ class InfoPanel extends JPanel {
         }
     }
 
-    /** The scroll bar is only there if not everything fits. */
+    /// The scroll bar is only there if not everything fits.
     static JComponent withScrollBar(List<Info> infos) {
         JScrollPane pane = new JScrollPane(new InfoPanel(infos),
                 ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
@@ -35,7 +33,7 @@ class InfoPanel extends JPanel {
         return pane;
     }
 
-    /** A text that continues on the next line if it is too long. */
+    /// A text that continues on the next line if it is too long.
     private static JTextArea text(String text, int style, int size, Color color) {
         JTextArea area = new JTextArea(text);
         area.setFont(new Font(Font.SANS_SERIF, style, size));
