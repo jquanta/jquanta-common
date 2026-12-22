@@ -41,6 +41,13 @@ public class GeoCorridorTest {
     }
 
     @Test
+    public void testFileFromExcel() {
+        // Excel starts the file with an invisible letter, the byte order mark
+        GeoCorridor saved = GeoCorridor.fromResource("/routes/excel.csv");
+        assertEquals(List.of(new GeoPlace(52.09, 5.12), new GeoPlace(52.1536, 5.3738)), saved.places());
+    }
+
+    @Test
     public void testMessageTellsWhichLineIsWrong() {
         String message = assertThrows(IllegalArgumentException.class, () -> GeoCorridor.fromResource("/routes/wrong.csv")).getMessage();
         assertTrue(message.startsWith("Line 3 of /routes/wrong.csv is not a place: \"52,09; 5,12\""), message);

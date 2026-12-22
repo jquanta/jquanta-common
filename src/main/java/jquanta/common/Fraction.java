@@ -1,8 +1,10 @@
 package jquanta.common;
 
+import java.math.BigInteger;
+
 /// An exact number, always written in the simplest way: 2/4 becomes 1/2. The number above the line is the numerator, the
-/// number below it the denominator. It stops with an [ArithmeticException] if a number gets too large, so it never
-/// gives a wrong answer.
+/// number below it the denominator. It stops with an [ArithmeticException] if a number of the answer is too large for a
+/// long, so it never gives a wrong answer. Numbers on the way to the answer may be larger.
 public record Fraction(long numerator, long denominator) {
 
     /// Zero: 0/1.
@@ -13,36 +15,26 @@ public record Fraction(long numerator, long denominator) {
     /// Makes the fraction, and writes it in the simplest way at once: `new Fraction(2, -4)` is -1/2.
     ///
     /// @throws IllegalArgumentException if the denominator is 0
+    /// @throws ArithmeticException      if the simplest way has a number that is too large for a long, such as
+    ///                                  `new Fraction(Long.MIN_VALUE, -1)`
     public Fraction {
         if (denominator == 0) {
             throw new IllegalArgumentException("You can't divide by 0");
         }
-        if (numerator == Long.MIN_VALUE || denominator == Long.MIN_VALUE) {
-            // Java has no long that is the opposite of this one
-            throw new ArithmeticException("long overflow");
-        }
-        long divisor = greatestDivisor(numerator, denominator);
-        // A minus always goes to the numerator
-        if (denominator / divisor < 0) {
-            divisor = -divisor;
-        }
-        numerator = numerator / divisor;
-        denominator = denominator / divisor;
+        BigInteger[] simplest = simplest(BigInteger.valueOf(numerator), BigInteger.valueOf(denominator));
+        numerator = simplest[0].longValue();
+        denominator = simplest[1].longValue();
     }
 
     /// This fraction plus the other one: 1/2 + 1/3 = 5/6.
     public Fraction plus(Fraction other) {
-        // With the smallest denominator that fits both, the numbers stay as small as possible
-        long otherPart = other.denominator / greatestDivisor(denominator, other.denominator);
-        long newDenominator = Math.multiplyExact(denominator, otherPart);
-        long mine = Math.multiplyExact(numerator, otherPart);
-        long theirs = Math.multiplyExact(other.numerator, newDenominator / other.denominator);
-        return new Fraction(Math.addExact(mine, theirs), newDenominator);
+        BigInteger top = big(numerator).multiply(big(other.denominator)).add(big(other.numerator).multiply(big(denominator)));
+        return of(top, big(denominator).multiply(big(other.denominator)));
     }
 
     /// This fraction times the other one: 1/2 · 2/3 = 1/3.
     public Fraction times(Fraction other) {
-        return new Fraction(Math.multiplyExact(numerator, other.numerator), Math.multiplyExact(denominator, other.denominator));
+        return of(big(numerator).multiply(big(other.numerator)), big(denominator).multiply(big(other.denominator)));
     }
 
     /// As a decimal number, which is almost the same.
@@ -56,13 +48,27 @@ public record Fraction(long numerator, long denominator) {
         return denominator == 1 ? "" + numerator : numerator + "/" + denominator;
     }
 
-    /// The largest number that divides both, found in the way of Euclid.
-    private static long greatestDivisor(long a, long b) {
-        while (b != 0) {
-            long rest = a % b;
-            a = b;
-            b = rest;
+    /// Java's BigInteger has no largest value, so the numbers on the way to the answer never get too large.
+    private static Fraction of(BigInteger numerator, BigInteger denominator) {
+        BigInteger[] simplest = simplest(numerator, denominator);
+        return new Fraction(simplest[0].longValue(), simplest[1].longValue());
+    }
+
+    private static BigInteger big(long number) {
+        return BigInteger.valueOf(number);
+    }
+
+    /// Divides both by the largest number that divides both, and puts a minus in the numerator.
+    private static BigInteger[] simplest(BigInteger numerator, BigInteger denominator) {
+        BigInteger divisor = numerator.gcd(denominator);
+        if (denominator.signum() < 0) {
+            divisor = divisor.negate();
         }
-        return a;
+        BigInteger top = numerator.divide(divisor);
+        BigInteger bottom = denominator.divide(divisor);
+        if (top.bitLength() >= Long.SIZE || bottom.bitLength() >= Long.SIZE) {
+            throw new ArithmeticException("The fraction " + top + "/" + bottom + " has a number that is too large for a long");
+        }
+        return new BigInteger[] {top, bottom};
     }
 }

@@ -1,13 +1,17 @@
 package jquanta.common.charts;
 
+import org.djunits.quantity.Angle;
 import org.djunits.quantity.Duration;
 import org.djunits.quantity.Length;
 import org.djunits.vecmat.d3.Vector3;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledIf;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.function.Executable;
 
 import java.awt.*;
+import java.awt.image.BufferedImage;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -62,6 +66,51 @@ public class WindowsTest {
 
         SwingUtilities.invokeAndWait(() -> windows.forEach(Window::dispose));
         assertTrue(timers.stream().noneMatch(Timer::isRunning), "and stop when you close them");
+    }
+
+    @Test
+    public void testNothingChangesAfterShow() throws Exception {
+        Vector3.Col<Length> here = Vector3.Col.of(1, 2, 3, Length.Unit.km);
+        Angle angle = new Angle(10, Angle.Unit.deg);
+        SimpleDrawing drawing = new SimpleDrawing("drawing after");
+        drawing.addDot("a", 1, 1);
+        drawing.show();
+        SimpleAnimation simple = new SimpleAnimation("simple after");
+        simple.addPoint("a", ZERO, ONE);
+        simple.show();
+        PlanetaryAnimation planets = new PlanetaryAnimation("planets after");
+        planets.addPoint("a", ZERO, ONE, ONE);
+        planets.show();
+        Animation3D space = new Animation3D("space after");
+        space.addPoint("a", ZERO, here);
+        space.show();
+        try {
+            refused("drawing", () -> drawing.addDot("b", 2, 2), () -> drawing.addPoint("b", 2, 2));
+            refused("animation", () -> simple.addPoint("a", LATER, ONE), () -> simple.addPoint("b", LATER, ONE, ONE),
+                    () -> simple.setPace(2));
+            refused("animation", () -> planets.addPoint("a", LATER, ONE, ONE), () -> planets.setColor("a", Color.RED),
+                    () -> planets.setRadius("a", ONE), () -> planets.setPlayingTime(LATER), () -> planets.setTail(LATER),
+                    () -> planets.setTail("a", LATER), planets::showAxes, planets::squeezeDistances,
+                    () -> planets.setStartDate(LocalDate.of(2026, 1, 1)), planets::repeat, planets::followBodies);
+            refused("animation", () -> space.addPoint("a", LATER, here), () -> space.addLine(List.of(here, here)),
+                    () -> space.addLine(List.of(here, here), Color.RED),
+                    () -> space.setMap("a", new BufferedImage(2, 1, BufferedImage.TYPE_INT_RGB)),
+                    () -> space.setDayLength("a", LATER), () -> space.setColor("a", Color.RED),
+                    () -> space.setRadius("a", ONE), () -> space.setPlayingTime(LATER), () -> space.setTail(LATER),
+                    () -> space.lookFrom(angle, angle), () -> space.turnCamera(angle));
+        } finally {
+            SwingUtilities.invokeAndWait(() -> { });
+            SwingUtilities.invokeAndWait(() -> Arrays.stream(Frame.getFrames())
+                    .filter(frame -> frame.getTitle().endsWith(" after")).forEach(Window::dispose));
+        }
+    }
+
+    private static void refused(String what, Executable... changes) {
+        for (Executable change : changes) {
+            IllegalStateException refusal = assertThrows(IllegalStateException.class, change);
+            assertEquals("This " + what + " is shown already, so it can't change anymore. Add everything before show().",
+                    refusal.getMessage());
+        }
     }
 
     private static List<Timer> timersIn(Container container) {

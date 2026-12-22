@@ -4,11 +4,11 @@
 
 ## Charts and drawings
 
-Every class works in three steps: create it, add points, show it.
+Every class works in three steps: create it, add points, show it. Add everything before `show()`: after it, only `SimpleChart` still changes.
 
 | Class | What it shows |
 |---|---|
-| `SimpleChart` | A chart with lines and dots, that knows the units of its axes. It is live: points added after `show()` appear in the open window, so you can watch a line grow |
+| `SimpleChart` | A chart with lines and dots, that knows the units of its axes. It is live: points added after `show()` appear in the open window, so you can watch a line grow. Its axes also show temperatures, such as 20 °C, and other values that count from a fixed zero |
 | `SimpleAnimation` | Things that move up, down and sideways |
 | `PlanetaryAnimation` | Stars, planets, moons and satellites |
 | `Animation3D` | Things that move in three directions |
@@ -18,7 +18,7 @@ They are in the package `jquanta.common.charts`.
 
 ## Maps
 
-`SimpleMap` works in the same way: create it, add your lines, show it.
+`SimpleMap` works in the same way: create it, add your lines, zones and places, show it.
 
 ```java
 GeoCorridor dike = GeoCorridor.fromResource("/routes/afsluitdijk.csv");
@@ -26,13 +26,15 @@ GeoCorridor dike = GeoCorridor.fromResource("/routes/afsluitdijk.csv");
 SimpleMap map = new SimpleMap("The Afsluitdijk");
 map.addCorridor("The dike", dike);
 map.addBuffer("Less than 2 km from the dike", dike, new Length(2, Length.Unit.km));
+map.addPlace("North Holland", dike.places().getFirst());
+map.addPlace("Friesland", dike.places().getLast());
 map.addInfo("Length", Rounded.text(dike.length(), Length.Unit.km));
 map.show();
 ```
 
 | Class | What it does |
 |---|---|
-| `SimpleMap` | A window with a map, your lines and zones, and a panel with information if you want one |
+| `SimpleMap` | A window with a map, your lines, zones and places, and a panel with information if you want one |
 | `GeoCorridor` | A route on the Earth: how long is it, and how far away is a place? |
 | `GeoPlace` | One place on the Earth, with its latitude and longitude |
 
@@ -45,7 +47,7 @@ mvn test-compile exec:java -Dexec.classpathScope=test \
 
 **Look around:** drag the map. Zoom with the wheel of your mouse, a double click, or + and -. The arrows work too. Press 0 to see everything again.
 
-**Which map?** You see OpenStreetMap, and you need nothing for it. Do you prefer Mapbox Outdoors? Then you need your own token, which is a kind of password. Copy `.env.example` to `.env` and paste your token in it. `SimpleMap` looks for it in this order:
+**Which map?** You see OpenStreetMap, and you need nothing for it. Do you prefer Mapbox Outdoors? Then you need your own token, which is a kind of password. You get one with a free Mapbox account, at https://console.mapbox.com/account/access-tokens/. Put it in a file `.env`, as `MAPBOX_ACCESS_TOKEN=pk...`. In this repository, you can copy `.env.example` to `.env`. `SimpleMap` looks for it in this order:
 
 1. The environment variable `MAPBOX_ACCESS_TOKEN`
 2. The file `.env` in the folder where your program runs
@@ -61,7 +63,7 @@ Keep your token out of git, and don't put it in `src/main/resources`: everything
 |---|---|
 | `Probability` | A chance between 0 and 1. Nothing else is possible |
 | `Fraction` | An exact number: 1/10 + 2/10 is exactly 3/10 |
-| `Rounded` | Shows a quantity with three digits, such as 9.84 m |
+| `Rounded` | Shows a quantity with three digits, such as 9.84 m, 0.300 m or 1.99 · 10³⁰ kg. Temperatures too: 20.0 °C or 293 K. Need more digits? Then you choose how many |
 
 They are in the package `jquanta.common`. `Probability` and `Fraction` are there since version 0.2.0.
 
