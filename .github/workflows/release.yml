@@ -2,9 +2,10 @@ name: Release
 
 # When a version tag such as v0.2.0 is pushed, this tests, signs and
 # publishes that version on Maven Central, and makes a GitHub release.
-# Nobody has to type a password or press Publish.
+# It starts only after Mark approves it, but then nobody has to type a
+# password or press Publish.
 #
-# It needs four secrets:
+# It needs four secrets, in the environment "release":
 #   CENTRAL_USERNAME, CENTRAL_TOKEN  a user token of central.sonatype.com
 #   MAVEN_GPG_KEY                    the release signing key (armored)
 #   MAVEN_GPG_PASSPHRASE             the password of that key
@@ -18,6 +19,9 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    # Waits until Mark approves it in GitHub. The secrets belong to
+    # this environment, so nothing can sign or publish before that.
+    environment: release
     permissions:
       # To make the GitHub release
       contents: write
