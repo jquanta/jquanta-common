@@ -68,7 +68,8 @@ public class MapViewTest {
         assertEquals(MapSource.FARTHEST, map.getZoom(), "the whole world");
         // The world is 1024 pixels wide, so the middle of the window is the left side of the third tile
         waitUntil(map, WIDTH / 2 + 10, HEIGHT / 2, LEFT);
-        assertEquals(RIGHT, color(map, WIDTH / 2 - 10, HEIGHT / 2));
+        // The tiles come one by one, so the second tile can come after the third
+        waitUntil(map, WIDTH / 2 - 10, HEIGHT / 2, RIGHT);
     }
 
     @Test
@@ -101,7 +102,7 @@ public class MapViewTest {
         // tile. That is the left quarter of the third tile that is farther away.
         waitUntil(map, WIDTH / 2 + 200, HEIGHT / 2, LEFT);
         // The sixth tile shows the right quarter of it
-        assertEquals(RIGHT, color(map, WIDTH / 2 + 300, HEIGHT / 2));
+        waitUntil(map, WIDTH / 2 + 300, HEIGHT / 2, RIGHT);
     }
 
     @Test
