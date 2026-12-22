@@ -242,8 +242,21 @@ class MapPanel extends JPanel {
 
         @Override
         public void paintIcon(Component component, Graphics graphics, int x, int y) {
-            graphics.setColor(layer.zone() ? MapView.withAlpha(layer.color(), 90) : layer.color());
-            graphics.fillRect(x, layer.zone() ? y : y + 5, getIconWidth(), layer.zone() ? getIconHeight() : 4);
+            switch (layer.kind()) {
+                case ZONE -> {
+                    graphics.setColor(MapView.withAlpha(layer.color(), 90));
+                    graphics.fillRect(x, y, getIconWidth(), getIconHeight());
+                }
+                case LINE -> {
+                    graphics.setColor(layer.color());
+                    graphics.fillRect(x, y + 5, getIconWidth(), 4);
+                }
+                case PLACE -> {
+                    graphics.setColor(layer.color());
+                    int size = 2 * MapView.PLACE_RADIUS;
+                    graphics.fillOval(x + (getIconWidth() - size) / 2, y + (getIconHeight() - size) / 2, size, size);
+                }
+            }
         }
 
         @Override

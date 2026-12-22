@@ -101,6 +101,31 @@ public class SimpleAnimationTest {
     }
 
     @Test
+    public void testSidewaysButNeverAwayFromTheStart() {
+        // Each distance is 0 m, so there is nothing to put below the animation. This used to make it hang.
+        animation.addPoint("a", seconds(0), meters(0), meters(10));
+        animation.addPoint("a", seconds(1), meters(0), meters(0));
+
+        BufferedImage image = new BufferedImage(400, 300, BufferedImage.TYPE_INT_RGB);
+        Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(10),
+                () -> animation.draw(image.createGraphics(), 400, 300, 0.5));
+    }
+
+    @Test
+    public void testADivisionByZeroIsRefused() {
+        for (double wrong : new double[] {Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY}) {
+            IllegalArgumentException refusal = Assertions.assertThrows(IllegalArgumentException.class,
+                    () -> animation.addPoint("a", seconds(0), meters(wrong)));
+            Assertions.assertTrue(refusal.getMessage().endsWith("Is there a division by 0 in your program?"),
+                    refusal.getMessage());
+            Assertions.assertThrows(IllegalArgumentException.class, () -> animation.addPoint("a", seconds(wrong), meters(1)));
+            Assertions.assertThrows(IllegalArgumentException.class,
+                    () -> animation.addPoint("a", seconds(0), meters(wrong), meters(1)));
+        }
+        Assertions.assertThrows(IllegalStateException.class, animation::show, "nothing was added");
+    }
+
+    @Test
     public void testPace() {
         animation.addPoint("a", seconds(0), meters(100));
         animation.addPoint("a", seconds(30), meters(0));

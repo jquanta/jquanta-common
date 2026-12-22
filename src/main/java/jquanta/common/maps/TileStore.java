@@ -20,6 +20,7 @@ import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Properties;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -35,7 +36,7 @@ class TileStore implements LocalCache {
 
     static final Path FOLDER = Path.of(System.getProperty("user.home"), ".jquanta", "map-tiles");
 
-    private static final String PROGRAM = "JQuanta/0.2 (+https://jquanta.dev)";
+    static final String PROGRAM = "JQuanta/" + version() + " (+https://jquanta.dev)";
     private static final Duration ONE_DAY = Duration.ofDays(1);
     private static final Pattern MAX_AGE = Pattern.compile("max-age=(\\d{1,9})");
 
@@ -180,5 +181,20 @@ class TileStore implements LocalCache {
     private static int soften(int part, double gray) {
         double lessColor = 0.55 * part + 0.45 * gray;
         return (int) Math.round(255 - 0.75 * (255 - lessColor));
+    }
+
+    /// The version of JQuanta, such as 0.3.0, that Maven writes in `version.properties` when it builds the library.
+    private static String version() {
+        try (InputStream in = TileStore.class.getResourceAsStream("version.properties")) {
+            Properties properties = new Properties();
+            if (in != null) {
+                properties.load(in);
+            }
+            String version = properties.getProperty("version", "dev");
+            // An editor that builds without Maven may copy the file as it is
+            return version.contains("${") ? "dev" : version;
+        } catch (IOException e) {
+            return "dev";
+        }
     }
 }

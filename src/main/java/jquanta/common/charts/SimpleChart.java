@@ -1,8 +1,13 @@
 package jquanta.common.charts;
 
 import org.djunits.quantity.Dimensionless;
+import org.djunits.quantity.Temperature;
+import org.djunits.quantity.def.AbsQuantity;
 import org.djunits.quantity.def.Quantity;
+import org.djunits.quantity.def.Reference;
 import org.djunits.unit.UnitInterface;
+import org.djunits.unit.si.SIUnit;
+import org.djunits.value.Value;
 import org.jfree.chart.ChartFactory;
 import org.jfree.chart.ChartPanel;
 import org.jfree.chart.JFreeChart;
@@ -28,13 +33,16 @@ import javax.swing.*;
 ///
 /// Points with the same name are connected to a line. A name with only one point is drawn as a dot.
 ///
+/// A [Temperature] works too, and every other quantity that is counted from a fixed point, such as a time on the
+/// clock. A temperature in °C and one in K end up on the same scale.
+///
 /// The chart is live: points that you add after [#show()] appear in the open window. So you can watch a line grow while
 /// your program computes it, in an exercise or in a simulation. The window gets the new points about 30 times a second,
 /// all at once, so even many points stay fast. You may add points from any thread; the window is always changed on the
 /// Swing thread.
 ///
 /// The real drawing is done by JFreeChart, see https://www.jfree.org/jfreechart/.
-public class SimpleChart {
+public final class SimpleChart {
 
     static final Color[] COLORS = {
             new Color(0xC8452F), new Color(0x1F5FA8), new Color(0x2F8F4E), new Color(0x8E44AD), new Color(0xD98200), Color.DARK_GRAY
@@ -51,14 +59,8 @@ public class SimpleChart {
     private final Axis xAxis = new Axis("x");
     private final Axis yAxis = new Axis("y");
 
-    /// The chart in the window, after [#show()] or [#createChart()]. Change it only on the Swing thread.
-    private Live live;
-
-    /// Points for the open chart that it doesn't have yet, in the units of the axes.
-    private final List<NewPoint> waiting = new ArrayList<>();
-
-    /// If the open chart needs all its points again, after a new axis name or unit.
-    private boolean newAxes;
+    /// The charts in the windows, one for every [#show()] or [#createChart()].
+    private final List<Live> shown = new ArrayList<>();
 
     private final Timer update = new Timer(MILLISECONDS_BETWEEN_UPDATES, tick -> updateTheOpenChart());
 
@@ -71,10 +73,43 @@ public class SimpleChart {
     }
 
     /// Adds a point to the line with this name. The first time you use a name, a new line is created.
-    public synchronized void addPoint(String lineName, Quantity<?> x, Quantity<?> y) {
+    ///
+    /// @throws IllegalArgumentException if a value is infinite or not a number, or doesn't fit on the axis
+    public void addPoint(String lineName, Quantity<?> x, Quantity<?> y) {
+        add(lineName, x, y);
+    }
+
+    /// Adds a point with a vertical value that is counted from a fixed point, such as a temperature over time.
+    ///
+    /// @throws IllegalArgumentException if a value is infinite or not a number, or doesn't fit on the axis
+    public void addPoint(String lineName, Quantity<?> x, AbsQuantity<?, ?, ?> y) {
+        add(lineName, x, y);
+    }
+
+    /// Adds a point with a horizontal value that is counted from a fixed point, such as a time on the clock.
+    ///
+    /// @throws IllegalArgumentException if a value is infinite or not a number, or doesn't fit on the axis
+    public void addPoint(String lineName, AbsQuantity<?, ?, ?> x, Quantity<?> y) {
+        add(lineName, x, y);
+    }
+
+    /// Adds a point with two values that are counted from a fixed point, such as a temperature at a time on the clock.
+    ///
+    /// @throws IllegalArgumentException if a value is infinite or not a number, or doesn't fit on the axis
+    public void addPoint(String lineName, AbsQuantity<?, ?, ?> x, AbsQuantity<?, ?, ?> y) {
+        add(lineName, x, y);
+    }
+
+    private synchronized void add(String lineName, Value<?> x, Value<?> y) {
+        if (!Double.isFinite(Axis.ownSi(x)) || !Double.isFinite(Axis.ownSi(y))) {
+            throw new IllegalArgumentException("A chart can't show a point at " + x + ", " + y
+                    + ". Is there a division by 0 in your program?");
+        }
         xAxis.check(x);
         yAxis.check(y);
         boolean firstPoint = xAxis.first == null;
+        double xSi = xAxis.si(x);
+        double ySi = yAxis.si(y);
         if (firstPoint) {
             xAxis.first = x;
             yAxis.first = y;
@@ -84,13 +119,14 @@ public class SimpleChart {
             // false: keep the points in the order in which they are added
             lines.addSeries(new XYSeries(lineName, false));
         }
-        lines.getSeries(lineName).add(x.si, y.si);
+        lines.getSeries(lineName).add(xSi, ySi);
 
-        if (live != null && firstPoint) {
-            // Only now the axes know what they show, so the open chart gets its labels, with this point
+        if (firstPoint) {
+            // Only now the axes know what they show, so an open chart gets its labels, with this point
             redraw();
-        } else if (live != null) {
-            waiting.add(new NewPoint(lineName, xAxis.value(x.si), yAxis.value(y.si)));
+        } else if (!shown.isEmpty()) {
+            NewPoint point = new NewPoint(lineName, xAxis.value(xSi), yAxis.value(ySi));
+            shown.forEach(live -> live.waiting.add(point));
             planUpdate();
         }
     }
@@ -125,14 +161,28 @@ public class SimpleChart {
         redraw();
     }
 
-    /// Opens a window with the chart. The program stops when you close the window.
+    /// Opens a window with the chart. You may do this more than once: every window shows the same chart, and gets the new
+    /// points. When all windows are closed and your main method is done, the program stops.
     public void show() {
         SwingUtilities.invokeLater(() -> Windows.open(title, inside(), 1024, 768));
     }
 
-    /// What the window shows: the chart, which you can zoom into with the mouse.
+    /// What the window shows: the chart, which you can zoom into with the mouse. When the window closes, the chart gets
+    /// no new points anymore.
     JComponent inside() {
-        return new ChartPanel(createChart());
+        JFreeChart chart = createChart();
+        return new ChartPanel(chart) {
+            @Override
+            public void removeNotify() {
+                super.removeNotify();
+                forget(chart);
+            }
+        };
+    }
+
+    /// A closed window doesn't need the new points anymore.
+    private synchronized void forget(JFreeChart chart) {
+        shown.removeIf(live -> live.chart == chart);
     }
 
     /// Makes the chart. From now on, new points also go to this chart, on the Swing thread. [#show()] calls this on the Swing
@@ -150,10 +200,8 @@ public class SimpleChart {
         chart.getXYPlot().setBackgroundPaint(Color.WHITE);
         chart.getXYPlot().setDomainGridlinePaint(Color.LIGHT_GRAY);
         chart.getXYPlot().setRangeGridlinePaint(Color.LIGHT_GRAY);
-        live = new Live(chart, renderer);
-        // This chart already has every point
-        waiting.clear();
-        newAxes = false;
+        // This chart already has every point, so it waits for nothing yet
+        shown.add(new Live(chart, renderer));
         return chart;
     }
 
@@ -174,10 +222,12 @@ public class SimpleChart {
 
     /// After a new axis name or unit, an open chart gets new labels, and all its points in the new unit.
     private void redraw() {
-        if (live != null) {
+        for (Live live : shown) {
             // All points come again, so the waiting ones too
-            newAxes = true;
-            waiting.clear();
+            live.newAxes = true;
+            live.waiting.clear();
+        }
+        if (!shown.isEmpty()) {
             planUpdate();
         }
     }
@@ -189,43 +239,54 @@ public class SimpleChart {
         }
     }
 
-    /// Gives the open chart what changed since the last time. The timer runs this on the Swing thread; a test may run it
+    /// Gives the open charts what changed since the last time. The timer runs this on the Swing thread; a test may run it
     /// there itself, so it doesn't have to wait.
     void updateTheOpenChart() {
-        Live shown;
-        List<NewPoint> points;
-        XYSeriesCollection allPoints = null;
-        String xLabel = null;
-        String yLabel = null;
+        List<Change> changes = new ArrayList<>();
         // Take the changes at one moment, so no point is lost or added twice
         synchronized (this) {
-            shown = live;
-            points = List.copyOf(waiting);
-            waiting.clear();
-            if (newAxes) {
-                // All points come again, also the ones that were waiting
-                points = List.of();
-                allPoints = inChosenUnits();
-                xLabel = xAxis.label();
-                yLabel = yAxis.label();
-                newAxes = false;
+            for (Live live : shown) {
+                if (live.newAxes) {
+                    // All points come again, also the ones that were waiting
+                    changes.add(new Change(live, List.of(), inChosenUnits(), xAxis.label(), yAxis.label()));
+                    live.newAxes = false;
+                } else {
+                    changes.add(new Change(live, List.copyOf(live.waiting), null, null, null));
+                }
+                live.waiting.clear();
             }
         }
-        if (shown == null) {
-            return;
+        for (Change change : changes) {
+            if (change.allPoints() != null) {
+                change.live().replace(change.allPoints(), change.xLabel(), change.yLabel());
+            }
+            change.live().add(change.points());
         }
-        if (allPoints != null) {
-            shown.replace(allPoints, xLabel, yLabel);
-        }
-        shown.add(points);
     }
 
     /// A point for the open chart, in the units of the axes.
     private record NewPoint(String lineName, double x, double y) {
     }
 
-    /// The chart that is shown. Use it only on the Swing thread.
-    private record Live(JFreeChart chart, XYLineAndShapeRenderer renderer) {
+    /// What one open chart gets: new points, or all points again with new labels.
+    private record Change(Live live, List<NewPoint> points, XYSeriesCollection allPoints, String xLabel, String yLabel) {
+    }
+
+    /// A chart that is shown. Change the chart only on the Swing thread, and the rest only while you hold the lock of
+    /// the SimpleChart.
+    private static final class Live {
+
+        private final JFreeChart chart;
+        private final XYLineAndShapeRenderer renderer;
+        /// Points that this chart doesn't have yet, in the units of the axes.
+        private final List<NewPoint> waiting = new ArrayList<>();
+        /// If this chart needs all its points again, after a new axis name or unit.
+        private boolean newAxes;
+
+        Live(JFreeChart chart, XYLineAndShapeRenderer renderer) {
+            this.chart = chart;
+            this.renderer = renderer;
+        }
 
         XYSeriesCollection lines() {
             return (XYSeriesCollection) chart.getXYPlot().getDataset();
@@ -275,11 +336,12 @@ public class SimpleChart {
         return converted;
     }
 
-    /// One of the two axes: what it shows, and in which unit.
+    /// One of the two axes: what it shows, and in which unit. A value is a Quantity, or an AbsQuantity that is counted
+    /// from a fixed point. That fixed point is the reference of DJUnits.
     private static class Axis {
 
         private final String letter;
-        private Quantity<?> first;
+        private Value<?> first;
         private String name;
         private UnitInterface<?> unit;
 
@@ -293,23 +355,68 @@ public class SimpleChart {
             this.unit = unit;
         }
 
-        void check(Quantity<?> quantity) {
-            if (first != null && !describe(first).equals(describe(quantity))) {
+        void check(Value<?> value) {
+            if (first != null && !sameKind(first, value)) {
                 throw new IllegalArgumentException("The " + letter + "-axis of this chart shows " + describe(first)
-                        + ", so you cannot add " + describe(quantity) + " to it.");
+                        + ", so you cannot add " + describe(value) + " to it.");
             }
-            checkUnit(quantity, unit);
+            checkUnit(value, unit);
         }
 
-        private void checkUnit(Quantity<?> quantity, UnitInterface<?> unit) {
-            if (quantity != null && unit != null && !quantity.siUnit().equals(unit.siUnit())) {
-                throw new IllegalArgumentException("The " + letter + "-axis of this chart shows " + describe(quantity)
+        /// A temperature in °C and one in K are the same kind, but a temperature and a temperature difference are not.
+        private static boolean sameKind(Value<?> one, Value<?> other) {
+            if (one instanceof AbsQuantity<?, ?, ?> || other instanceof AbsQuantity<?, ?, ?>) {
+                return one.getClass().equals(other.getClass());
+            }
+            return describe(one).equals(describe(other));
+        }
+
+        private void checkUnit(Value<?> value, UnitInterface<?> unit) {
+            if (value != null && unit != null && !siUnit(value).equals(unit.siUnit())) {
+                throw new IllegalArgumentException("The " + letter + "-axis of this chart shows " + describe(value)
                         + ", so its unit cannot be " + unit.getDisplayAbbreviation() + ".");
             }
         }
 
-        /// The value in the unit of this axis.
+        /// The value in standard units. Something from a fixed point is counted from the fixed point of the first value,
+        /// so 300 K is 26.85 on an axis that started with 20 °C.
+        @SuppressWarnings({"rawtypes", "unchecked"})
+        double si(Value<?> value) {
+            if (value instanceof AbsQuantity absolute && first instanceof AbsQuantity firstAbsolute) {
+                try {
+                    return absolute.relativeTo(firstAbsolute.getReference()).si();
+                } catch (IllegalArgumentException e) {
+                    String kind = first.getClass().getSimpleName() + ".Reference.";
+                    String zero = firstAbsolute.getReference().getId();
+                    throw new IllegalArgumentException("The " + letter + "-axis of this chart counts from " + zero + ", but "
+                            + value + " counts from " + absolute.getReference().getId() + ", and one can't be turned into "
+                            + "the other. Use " + kind + zero + " for all points.", e);
+                }
+            }
+            return ownSi(value);
+        }
+
+        /// The value in standard units, from its own fixed point if it has one.
+        static double ownSi(Value<?> value) {
+            return value instanceof Quantity<?> quantity ? quantity.si() : ((AbsQuantity<?, ?, ?>) value).si();
+        }
+
+        private static SIUnit siUnit(Value<?> value) {
+            return value instanceof Quantity<?> quantity ? quantity.siUnit() : ((AbsQuantity<?, ?, ?>) value).siUnit();
+        }
+
+        /// The value in the unit of this axis. For a temperature, that unit also chooses the zero: 0 °C or 0 K.
+        @SuppressWarnings({"rawtypes", "unchecked"})
         double value(double si) {
+            if (first instanceof AbsQuantity firstAbsolute) {
+                UnitInterface<?> shownUnit = unit == null ? firstAbsolute.getDisplayUnit() : unit;
+                if (shownUnit instanceof Temperature.Unit temperatureUnit) {
+                    Reference zero = new Temperature(0, temperatureUnit).getReference();
+                    AbsQuantity value = firstAbsolute.getReference().instantiate(firstAbsolute.getQuantity().instantiateSi(si));
+                    return value.relativeTo(zero).getInUnit(temperatureUnit);
+                }
+                return shownUnit.fromBaseValue(si);
+            }
             return unit == null ? si : unit.fromBaseValue(si);
         }
 
@@ -327,15 +434,19 @@ public class SimpleChart {
             return name + " (" + (unit == null ? standardUnit(first) : unit.getDisplayAbbreviation()) + ")";
         }
 
-        private static String describe(Quantity<?> quantity) {
-            if (quantity instanceof Dimensionless) {
+        private static String describe(Value<?> value) {
+            if (value instanceof Dimensionless) {
                 return LABEL_WITHOUT_UNIT;
             }
-            return quantity.getClass().getSimpleName() + " (" + standardUnit(quantity) + ")";
+            return value.getClass().getSimpleName() + " (" + standardUnit(value) + ")";
         }
 
-        private static String standardUnit(Quantity<?> quantity) {
-            return quantity.getDisplayUnit().getBaseUnit().getDisplayAbbreviation();
+        /// The standard unit, or for something from a fixed point the unit of its own value: 20 °C is in °C.
+        private static String standardUnit(Value<?> value) {
+            if (value instanceof AbsQuantity<?, ?, ?>) {
+                return value.getDisplayUnit().getDisplayAbbreviation();
+            }
+            return value.getDisplayUnit().getBaseUnit().getDisplayAbbreviation();
         }
     }
 }

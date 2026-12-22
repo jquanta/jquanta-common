@@ -73,6 +73,8 @@ public class TileStoreTest {
         assertArrayEquals(PICTURE, store.get(tile).readAllBytes());
         assertEquals(1, requests.size());
         assertTrue(requests.getFirst().startsWith("/tiles/3/4/2@2x?access_token=" + TOKEN + " JQuanta/"), requests.getFirst());
+        assertTrue(requests.getFirst().matches(".* JQuanta/\\d+\\.\\d+\\.\\d+\\S* \\(\\+https://jquanta\\.dev\\)"),
+                requests.getFirst());
         assertEquals(List.of(TileStore.Answer.TILE, TileStore.Answer.TILE), answers);
     }
 

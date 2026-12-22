@@ -12,12 +12,34 @@ Not released yet.
 - A footer with the license on every page of the Javadoc.
 - A comment on every public part, with real paragraphs, examples and formulas such as 1/2 · 2/3 = 1/3. The comments are written in Markdown now.
 - Links from the Javadoc to the DJUnits types, so you see `Mass` instead of `org.djunits.quantity.Mass`.
+- `SimpleChart` and `Rounded` show temperatures, such as 20 °C or 68.0 °F, and other values that count from a fixed zero, such as a time on the clock. The unit chooses the zero: 20 °C is 293 K.
+- `SimpleMap.addPlace`: a dot with a name, such as the start of a route.
+- `Rounded.text(quantity, unit, digits)`, for when three digits hide what matters: 1.0000000004 s is 1.00 s with three digits.
+
+### Changed
+
+- `Rounded` always shows three digits: 9.80 m and 0.300 m, no longer 9.8 m and 0.3 m. Very large and very small numbers get a power of ten, such as 1.99 · 10³⁰ kg and 6.67 · 10⁻¹¹ m.
+- `SimpleAnimation`, `PlanetaryAnimation`, `Animation3D`, `SimpleDrawing` and `SimpleMap` don't change anymore after `show()`. A change after it was quietly lost, and is now an `IllegalStateException` that tells you to add everything before `show()`. `SimpleChart` stays live.
+- The classes with a window, such as `SimpleChart` and `SimpleMap`, are `final` now.
 
 ### Fixed
 
 - `SimpleChart`: a chart that was shown before its first point had no names on its axes. Now the first point brings them.
 - `SimpleChart`: the open chart drew itself again 4 times for every update of a line. Now only when the color or the dot of a line really changes.
 - `Probability.toString()` wrote 33,3% on a computer in Dutch or German, and 33.3% in English. Now it always writes 33.3%.
+- `SimpleAnimation` hung when balls that go sideways never left 0 m.
+- `SimpleChart`, `SimpleAnimation`, `PlanetaryAnimation` and `Animation3D` refuse a point at infinity or NaN, and ask if there is a division by 0.
+- `SimpleChart`: a chart that was shown twice only kept the last window up to date. Now both windows are live, until you close them.
+- `Rounded` gave a `NumberFormatException` for NaN and infinity. Now it writes NaN, ∞ and -∞.
+- `Fraction`: adding or multiplying fractions with large numbers gave an `ArithmeticException`, even when the answer fits in a `long`. Now that only happens when the answer itself is too large. A fraction with the smallest `long`, such as -9223372036854775808/2, works too.
+- `Probability.of(wins, games)` turned -1 wins in -2 games into 50%. Now it tells you that you can't win -1 times in -2 games, and the same for 0 games or more wins than games. -0.0 is 0 now, so it never prints as -0.0%.
+- `Probability.atLeastOnce` stays precise for very small chances, such as one in a million.
+- `Probability.toString()` wrote 0.0% for a chance that is not 0, and 100.0% for one that is not 1. Now it writes < 0.1% and > 99.9%.
+- `GeoCorridor.fromResource` reads a file that Excel saved as CSV UTF-8. The invisible mark at its start was a problem.
+- `MapboxToken`: a note behind the token in `.env`, such as `pk.abc # my token`, is no longer a part of the token. A `.env` that Notepad saved with an invisible mark at its start works too.
+- The Javadoc said that the program stops when you close a window. It stops when all windows are closed and your main method is done.
+- The Javadoc of `SimpleMap` pointed to `.env.example`, which is not in the jar. It now tells what to write in `.env`.
+- The maps asked for tiles as JQuanta 0.2. Now they tell their real version.
 
 ### Tests
 

@@ -27,6 +27,21 @@ public class Animation3DTest {
     private final Animation3D animation = new Animation3D("test");
 
     @Test
+    public void testADivisionByZeroIsRefused() {
+        Duration now = new Duration(0, Duration.Unit.s);
+        for (double wrong : new double[] {Double.NaN, Double.NEGATIVE_INFINITY}) {
+            for (Vector3.Col<Length> place : List.of(Vector3.Col.of(wrong, 0, 0, Length.Unit.m),
+                    Vector3.Col.of(0, wrong, 0, Length.Unit.m), Vector3.Col.of(0, 0, wrong, Length.Unit.m))) {
+                IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class,
+                        () -> animation.addPoint("a", now, place));
+                assertTrue(refusal.getMessage().endsWith("Is there a division by 0 in your program?"), refusal.getMessage());
+            }
+            assertThrows(IllegalArgumentException.class, () -> animation.addPoint("a",
+                    new Duration(wrong, Duration.Unit.s), Vector3.Col.of(0, 0, 0, Length.Unit.m)));
+        }
+    }
+
+    @Test
     public void testBetweenTwoPoints() {
         animation.addPoint("a", seconds(1), km(10, 0, 2));
         animation.addPoint("a", seconds(3), km(20, -4, 4));

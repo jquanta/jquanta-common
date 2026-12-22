@@ -34,7 +34,7 @@ import javax.swing.*;
 ///
 /// There is no ground and no up or down here. The clock and the scale choose their own units, from meters to the distance between
 /// the Earth and the Sun.
-public class PlanetaryAnimation {
+public final class PlanetaryAnimation {
 
     static final Color SPACE = new Color(0x0B0E1A);
     static final Color TEXT = new Color(0xE6E9F2);
@@ -53,6 +53,8 @@ public class PlanetaryAnimation {
             new DecimalFormat("#,##0.######", DecimalFormatSymbols.getInstance(Locale.ENGLISH));
 
     private final String title;
+    /// After [#show()], nothing changes anymore: the window may be reading it on the Swing thread.
+    private boolean shown;
     private final Map<String, List<Snapshot>> bodies = new LinkedHashMap<>();
     private final Map<String, Double> radii = new HashMap<>();
     private final Map<String, Color> colors = new HashMap<>();
@@ -76,6 +78,11 @@ public class PlanetaryAnimation {
     /// Adds a moment to the body with this name. The first time you use a name, a new body is created. A body with only one point
     /// stands still. The animation starts at time 0. Points before that only give the body a tail at the start.
     public void addPoint(String bodyName, Duration time, Length x, Length y) {
+        notShownYet();
+        if (!Double.isFinite(time.si) || !Double.isFinite(x.si) || !Double.isFinite(y.si)) {
+            throw new IllegalArgumentException("The animation can't show " + bodyName + " at " + x + ", " + y + " after " + time
+                    + ". Is there a division by 0 in your program?");
+        }
         List<Snapshot> snapshots = bodies.computeIfAbsent(bodyName, name -> new ArrayList<>());
         if (!snapshots.isEmpty() && time.si < snapshots.getLast().seconds) {
             throw new IllegalArgumentException("The time of " + bodyName + " goes back from "
@@ -89,11 +96,13 @@ public class PlanetaryAnimation {
 
     /// Draws a body in this color. Without this, it gets one that the others don't have yet.
     public void setColor(String bodyName, Color color) {
+        notShownYet();
         colors.put(bodyName, color);
     }
 
     /// Draws a body in its real size. Without this, or if it would be too small to see, it is a dot.
     public void setRadius(String bodyName, Length radius) {
+        notShownYet();
         if (!radius.gt0()) {
             throw new IllegalArgumentException("The radius of " + bodyName + " must be more than 0, and not " + radius + ".");
         }
@@ -103,6 +112,7 @@ public class PlanetaryAnimation {
 
     /// How long you want to look at the whole animation. Without this, it takes 20 seconds.
     public void setPlayingTime(Duration playingTime) {
+        notShownYet();
         if (!playingTime.gt0()) {
             throw new IllegalArgumentException("The playing time must be more than 0, and not " + playingTime + ".");
         }
@@ -111,6 +121,7 @@ public class PlanetaryAnimation {
 
     /// Shows only the last part of the way that a body has gone, for example the last 100 days.
     public void setTail(Duration tail) {
+        notShownYet();
         if (!tail.gt0()) {
             throw new IllegalArgumentException("The tail must be more than 0, and not " + tail + ".");
         }
@@ -119,6 +130,7 @@ public class PlanetaryAnimation {
 
     /// Does the same for one body. With the time of one round, you see the whole orbit of a planet.
     public void setTail(String bodyName, Duration tail) {
+        notShownYet();
         if (!tail.gt0()) {
             throw new IllegalArgumentException("The tail of " + bodyName + " must be more than 0, and not " + tail + ".");
         }
@@ -127,6 +139,7 @@ public class PlanetaryAnimation {
 
     /// Shows lines with the distance to the middle. Normally, there is only a small scale in the corner.
     public void showAxes() {
+        notShownYet();
         axes = true;
         checkDistances();
     }
@@ -134,6 +147,7 @@ public class PlanetaryAnimation {
     /// Draws everything closer to the point (0, 0), and what is far away the most. Something that is 4 times as far, looks only 2
     /// times as far. So you can see all planets at once, but the distances and the sizes are not real anymore.
     public void squeezeDistances() {
+        notShownYet();
         squeezed = true;
         camera = null;
         checkDistances();
@@ -147,25 +161,39 @@ public class PlanetaryAnimation {
 
     /// Shows a date instead of a clock. The animation starts at the beginning of this day.
     public void setStartDate(LocalDate date) {
+        notShownYet();
         startDate = date;
     }
 
     /// Starts again at the end, until you close the window.
     public void repeat() {
+        notShownYet();
         repeating = true;
     }
 
     /// Zooms in and out, so you see where the bodies are now. Normally, you see everywhere that they will go.
     public void followBodies() {
+        notShownYet();
         following = true;
         camera = null;
     }
 
-    /// Opens a window, and plays the animation. The program stops when you close the window.
+    private void notShownYet() {
+        if (shown) {
+            throw new IllegalStateException("This animation is shown already, so it can't change anymore. "
+                    + "Add everything before show().");
+        }
+    }
+
+    /// Opens a window, and plays the animation. When all windows are closed and your main method is done, the program stops.
+    ///
+    /// Add everything before this. After it, the animation doesn't change anymore, so a change is an
+    /// [IllegalStateException].
     public void show() {
         if (bodies.isEmpty()) {
             throw new IllegalStateException("There is nothing to show yet. First add points to the animation.");
         }
+        shown = true;
         SwingUtilities.invokeLater(() -> {
             Player player = new Player();
             Windows.open(title, inside(player), 1200, 800);

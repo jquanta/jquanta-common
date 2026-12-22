@@ -13,6 +13,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Ellipse2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
@@ -34,9 +35,19 @@ class MapView extends JXMapViewer {
         QUIET.setLevel(Level.OFF);
     }
 
-    /// Something to draw. The shape is in the coordinates of Mercator, and a zone is filled.
-    record Layer(String name, Path2D shape, Color color, boolean zone) {
+    /// Something to draw. The shape is in the coordinates of Mercator.
+    record Layer(String name, Path2D shape, Color color, Kind kind) {
+
+        boolean zone() {
+            return kind == Kind.ZONE;
+        }
     }
+
+    /// A line is drawn, a zone is filled, and a place is a dot with its name next to it.
+    enum Kind { LINE, ZONE, PLACE }
+
+    /// The size of the dot of a place, in pixels.
+    static final int PLACE_RADIUS = 6;
 
     /// With this border, nothing is under the texts and the buttons.
     private static final int BORDER = 60;
@@ -191,7 +202,9 @@ class MapView extends JXMapViewer {
             AffineTransform toScreen = new AffineTransform(world, 0, 0, world, shift * world - view.x, -view.y);
             for (Layer layer : layers) {
                 Shape shape = toScreen.createTransformedShape(layer.shape());
-                if (layer.zone()) {
+                if (layer.kind() == Kind.PLACE) {
+                    drawPlace(g, layer, shape.getBounds2D());
+                } else if (layer.zone()) {
                     g.setColor(withAlpha(layer.color(), 90));
                     g.fill(shape);
                 } else {
@@ -205,6 +218,29 @@ class MapView extends JXMapViewer {
             }
         }
         g.dispose();
+    }
+
+    /// A dot with a white edge, and the name next to it, so you can read it on every map.
+    private static void drawPlace(Graphics2D g, Layer layer, Rectangle2D where) {
+        double x = where.getCenterX();
+        double y = where.getCenterY();
+        int r = PLACE_RADIUS;
+        g.setColor(Color.WHITE);
+        g.fill(new Ellipse2D.Double(x - r - 2, y - r - 2, 2 * r + 4, 2 * r + 4));
+        g.setColor(layer.color());
+        g.fill(new Ellipse2D.Double(x - r, y - r, 2 * r, 2 * r));
+
+        g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        float textX = (float) x + r + 5;
+        float textY = (float) y + 5;
+        g.setColor(withAlpha(Color.WHITE, 220));
+        for (int right = -1; right <= 1; right++) {
+            for (int down = -1; down <= 1; down++) {
+                g.drawString(layer.name(), textX + right, textY + down);
+            }
+        }
+        g.setColor(Color.BLACK);
+        g.drawString(layer.name(), textX, textY);
     }
 
     static Color withAlpha(Color color, int alpha) {

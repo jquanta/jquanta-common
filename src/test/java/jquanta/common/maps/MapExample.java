@@ -14,6 +14,8 @@ public class MapExample {
         SimpleMap map = new SimpleMap("The Afsluitdijk");
         map.addCorridor("The dike", dike);
         map.addBuffer("Less than 2 km from the dike", dike, new Length(2, Length.Unit.km));
+        map.addPlace("North Holland", dike.places().getFirst());
+        map.addPlace("Friesland", dike.places().getLast());
         map.addInfo("Length of this line", Rounded.text(dike.length(), Length.Unit.km));
         map.addInfo("Your question", "How long do you need to cross it on your bicycle?");
         map.show();

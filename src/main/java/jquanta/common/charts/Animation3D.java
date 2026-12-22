@@ -37,7 +37,7 @@ import javax.swing.*;
 /// scroll wheel, and move the picture if you drag it with the right mouse button or with Shift.
 ///
 /// The map of the Earth is a smaller version of the Blue Marble of NASA Earth Observatory. It is in the public domain.
-public class Animation3D {
+public final class Animation3D {
 
     private static final Color LINE = new Color(0x6F86C9);
     private static final int TAIL_PIECES = 400;
@@ -54,6 +54,8 @@ public class Animation3D {
     private static final int MOST_MAP_PIXELS = 512;
 
     private final String title;
+    /// After [#show()], nothing changes anymore: the window may be reading it on the Swing thread.
+    private boolean shown;
     private final Map<String, List<Snapshot>> bodies = new LinkedHashMap<>();
     private final Map<String, Double> radii = new HashMap<>();
     private final Map<String, Color> colors = new HashMap<>();
@@ -80,24 +82,33 @@ public class Animation3D {
     /// Adds a moment to the body with this name. The first time you use a name, a new body is created. A body with only one point
     /// stands still.
     public void addPoint(String bodyName, Duration time, Vector3.Col<Length> position) {
+        notShownYet();
+        Place place = Place.of(position);
+        if (!Double.isFinite(time.si) || !Double.isFinite(place.x()) || !Double.isFinite(place.y())
+                || !Double.isFinite(place.z())) {
+            throw new IllegalArgumentException("The animation can't show " + bodyName + " at " + position + " after " + time
+                    + ". Is there a division by 0 in your program?");
+        }
         List<Snapshot> snapshots = bodies.computeIfAbsent(bodyName, name -> new ArrayList<>());
         if (!snapshots.isEmpty() && time.si < snapshots.getLast().seconds) {
             throw new IllegalArgumentException("The time of " + bodyName + " goes back from "
                     + PlanetaryAnimation.NUMBER.format(snapshots.getLast().seconds) + " s to "
                     + PlanetaryAnimation.NUMBER.format(time.si) + " s. Does another body have the same name?");
         }
-        snapshots.add(new Snapshot(time.si, Place.of(position)));
+        snapshots.add(new Snapshot(time.si, place));
         colors.putIfAbsent(bodyName, PlanetaryAnimation.COLORS[(bodies.size() - 1) % PlanetaryAnimation.COLORS.length]);
         scene = null;
     }
 
     /// Draws a thin line that stands still, from point to point.
     public void addLine(List<Vector3.Col<Length>> points) {
+        notShownYet();
         addLine(points, LINE);
     }
 
     /// Draws a thin line in this color, from point to point.
     public void addLine(List<Vector3.Col<Length>> points, Color color) {
+        notShownYet();
         if (points.size() < 2) {
             throw new IllegalArgumentException("A line needs at least 2 points, and not " + points.size() + ".");
         }
@@ -109,6 +120,7 @@ public class Animation3D {
     /// 180 degrees east on the right, and from the North Pole at the top to the South Pole at the bottom. The North Pole is on the
     /// z-axis, and the x-axis goes through 0 degrees.
     public void setMap(String bodyName, BufferedImage map) {
+        notShownYet();
         if (map.getWidth() != 2 * map.getHeight()) {
             throw new IllegalArgumentException("A map of the whole world is twice as wide as it is high, and not "
                     + map.getWidth() + " by " + map.getHeight() + " pixels.");
@@ -118,6 +130,7 @@ public class Animation3D {
 
     /// Lets a body turn around its z-axis, once in this time. For the Earth, that is one day. Without this, it stands still.
     public void setDayLength(String bodyName, Duration oneTurn) {
+        notShownYet();
         if (!oneTurn.gt0()) {
             throw new IllegalArgumentException("A day must be longer than 0, and not " + oneTurn + ".");
         }
@@ -135,11 +148,13 @@ public class Animation3D {
 
     /// Draws a body in this color. Without this, it gets one that the others don't have yet.
     public void setColor(String bodyName, Color color) {
+        notShownYet();
         colors.put(bodyName, color);
     }
 
     /// Draws a body in its real size. Without this, or if it would be too small to see, it is a dot.
     public void setRadius(String bodyName, Length radius) {
+        notShownYet();
         if (!radius.gt0()) {
             throw new IllegalArgumentException("The radius of " + bodyName + " must be more than 0, and not " + radius + ".");
         }
@@ -149,6 +164,7 @@ public class Animation3D {
 
     /// How long you want to look at the whole animation. Without this, it takes 20 seconds.
     public void setPlayingTime(Duration playingTime) {
+        notShownYet();
         if (!playingTime.gt0()) {
             throw new IllegalArgumentException("The playing time must be more than 0, and not " + playingTime + ".");
         }
@@ -157,6 +173,7 @@ public class Animation3D {
 
     /// Shows only the last part of the way that a body has gone, for example the last 100 seconds.
     public void setTail(Duration tail) {
+        notShownYet();
         if (!tail.gt0()) {
             throw new IllegalArgumentException("The tail must be more than 0, and not " + tail + ".");
         }
@@ -166,20 +183,33 @@ public class Animation3D {
     /// Where the camera is at the start. The first angle goes around the z-axis, and is 0 above the x-axis. The second tells how
     /// high the camera is: 90 degrees looks straight down.
     public void lookFrom(Angle around, Angle above) {
+        notShownYet();
         this.around = around.si;
         this.above = straightUpAtMost(above.si);
     }
 
     /// How far the camera goes around during the animation. Without this, it's 90 degrees. With 0, it stands still.
     public void turnCamera(Angle turn) {
+        notShownYet();
         this.turn = turn.si;
     }
 
-    /// Opens a window, and plays the animation. The program stops when you close the window.
+    private void notShownYet() {
+        if (shown) {
+            throw new IllegalStateException("This animation is shown already, so it can't change anymore. "
+                    + "Add everything before show().");
+        }
+    }
+
+    /// Opens a window, and plays the animation. When all windows are closed and your main method is done, the program stops.
+    ///
+    /// Add everything before this. After it, the animation doesn't change anymore, so a change is an
+    /// [IllegalStateException].
     public void show() {
         if (bodies.isEmpty()) {
             throw new IllegalStateException("There is nothing to show yet. First add points to the animation.");
         }
+        shown = true;
         SwingUtilities.invokeLater(() -> {
             Player player = new Player();
             Windows.open(title, inside(player), 1200, 800);

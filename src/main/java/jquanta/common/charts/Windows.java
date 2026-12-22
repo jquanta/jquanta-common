@@ -9,7 +9,8 @@ final class Windows {
     private Windows() {
     }
 
-    /// Opens a window with this inside, in the middle of the screen. The program stops when you close the last window.
+    /// Opens a window with this inside, in the middle of the screen. When all windows are closed and the main method is
+    /// done, the program stops.
     static JFrame open(String title, JComponent inside, int width, int height) {
         JFrame window = new JFrame(title);
         window.add(inside);

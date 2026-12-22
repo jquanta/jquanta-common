@@ -16,6 +16,9 @@ import java.util.List;
 /// @param places at least two places, in the right order
 public record GeoCorridor(List<GeoPlace> places) {
 
+    /// Excel and Notepad on Windows put this invisible letter at the start of a file in UTF-8.
+    private static final String BYTE_ORDER_MARK = "\uFEFF";
+
     /// Makes the route. Changing the list afterwards does not change the route.
     ///
     /// @throws IllegalArgumentException if there are fewer than two places
@@ -52,6 +55,9 @@ public record GeoCorridor(List<GeoPlace> places) {
             int number = 0;
             for (String line = reader.readLine(); line != null; line = reader.readLine()) {
                 number++;
+                if (number == 1 && line.startsWith(BYTE_ORDER_MARK)) {
+                    line = line.substring(1);
+                }
                 if (!line.isBlank() && !line.strip().startsWith("#")) {
                     places.add(place(line, number, path));
                 }

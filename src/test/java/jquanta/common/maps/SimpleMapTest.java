@@ -3,11 +3,14 @@ package jquanta.common.maps;
 import org.djunits.quantity.Length;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledIf;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
 import org.jxmapviewer.cache.LocalCache;
 
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Graphics2D;
 import java.awt.Point;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
@@ -20,7 +23,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.Icon;
 import javax.swing.JComponent;
+import javax.swing.JLabel;
 import javax.swing.JFrame;
 import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
@@ -155,6 +160,79 @@ public class SimpleMapTest {
         // A long text gets more lines, and doesn't make the panel wider
         assertTrue(panel.getPreferredSize().width <= 300, panel.getPreferredSize().toString());
         assertTrue(panel.getPreferredSize().height > 200, panel.getPreferredSize().toString());
+    }
+
+    @Test
+    public void testAPlaceIsADotOnTopWithItsName() {
+        SimpleMap map = new SimpleMap("");
+        map.addCorridor("east", EAST);
+        map.addBuffer("zone", EAST, new Length(2, Length.Unit.km));
+        map.addPlace("Middle", new GeoPlace(0, 10.1));
+        BufferedImage image = image(map);
+        assertEquals(SimpleMap.COLORS[2].getRGB(), image.getRGB(400, 300), "the place is on top of the route");
+        assertEquals(FIRST, image.getRGB(300, 300), "the route is still there");
+        boolean name = false;
+        for (int x = 410; x < 470; x++) {
+            for (int y = 290; y < 310; y++) {
+                name |= image.getRGB(x, y) == Color.BLACK.getRGB();
+            }
+        }
+        assertTrue(name, "the name is next to the dot");
+    }
+
+    @Test
+    public void testOnlyAPlace() {
+        SimpleMap map = new SimpleMap("");
+        map.addPlace("Utrecht", new GeoPlace(52.09, 5.12));
+        assertEquals(FIRST, image(map).getRGB(400, 300));
+    }
+
+    @Test
+    public void testTheLegendShowsWhatEachIs() {
+        SimpleMap map = new SimpleMap("");
+        map.addCorridor("east", EAST);
+        map.addBuffer("zone", EAST, new Length(2, Length.Unit.km));
+        map.addPlace("Middle", new GeoPlace(0, 10.1));
+        JComponent legend = (JComponent) map.panel(800, 600, MapSource.OPENSTREETMAP, NO_TILES).getComponent(1);
+        List<String> names = Arrays.stream(legend.getComponents()).map(part -> ((JLabel) part).getText()).toList();
+        assertEquals(List.of("Middle", "east", "zone"), names, "what lies on top is at the top");
+
+        int white = Color.WHITE.getRGB();
+        BufferedImage zone = swatch(legend, 2);
+        assertNotEquals(white, zone.getRGB(0, 0), "a zone is a full block");
+        BufferedImage line = swatch(legend, 1);
+        assertEquals(FIRST, line.getRGB(11, 7));
+        assertEquals(white, line.getRGB(11, 0), "a line is thin");
+        BufferedImage place = swatch(legend, 0);
+        assertEquals(SimpleMap.COLORS[2].getRGB(), place.getRGB(11, 7));
+        assertEquals(white, place.getRGB(5, 1), "a place is round");
+    }
+
+    /** The window is never shown. But once it is made, the map can't change anymore. */
+    @Test
+    @DisabledIf("java.awt.GraphicsEnvironment#isHeadless")
+    public void testNothingChangesAfterTheWindowIsMade(@TempDir Path folder) throws Exception {
+        SimpleMap map = new SimpleMap("");
+        map.addCorridor("east", EAST);
+        SwingUtilities.invokeAndWait(window(map, folder)::dispose);
+        for (Executable change : List.<Executable>of(
+                () -> map.addCorridor("again", EAST), () -> map.addBuffer("zone", EAST, new Length(1, Length.Unit.km)),
+                () -> map.addPlace("place", new GeoPlace(0, 10)), () -> map.addInfo("Length", "22.2 km"))) {
+            IllegalStateException refusal = assertThrows(IllegalStateException.class, change);
+            assertEquals("This map is shown already, so it can't change anymore. Add everything before show().",
+                    refusal.getMessage());
+        }
+    }
+
+    private static BufferedImage swatch(JComponent legend, int number) {
+        Icon icon = ((JLabel) legend.getComponent(number)).getIcon();
+        BufferedImage image = new BufferedImage(icon.getIconWidth(), icon.getIconHeight(), BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = image.createGraphics();
+        graphics.setColor(Color.WHITE);
+        graphics.fillRect(0, 0, image.getWidth(), image.getHeight());
+        icon.paintIcon(legend, graphics, 0, 0);
+        graphics.dispose();
+        return image;
     }
 
     @Test

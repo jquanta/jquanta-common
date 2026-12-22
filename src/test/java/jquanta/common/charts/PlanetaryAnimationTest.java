@@ -34,6 +34,17 @@ public class PlanetaryAnimationTest {
     }
 
     @Test
+    public void testADivisionByZeroIsRefused() {
+        for (double wrong : new double[] {Double.NaN, Double.POSITIVE_INFINITY}) {
+            IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class,
+                    () -> animation.addPoint("a", hours(0), km(wrong), km(1)));
+            assertTrue(refusal.getMessage().endsWith("Is there a division by 0 in your program?"), refusal.getMessage());
+            assertThrows(IllegalArgumentException.class, () -> animation.addPoint("a", hours(0), km(1), km(wrong)));
+            assertThrows(IllegalArgumentException.class, () -> animation.addPoint("a", hours(wrong), km(1), km(1)));
+        }
+    }
+
+    @Test
     public void testPlayingTime() {
         animation.addPoint("a", hours(0), km(0), km(0));
         animation.addPoint("a", hours(40), km(1), km(0));

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
@@ -34,6 +35,31 @@ public class MapboxTokenTest {
         assertEquals("pk.above", MapboxToken.find(Map.of(), project).value());
         write(project, "MAPBOX_ACCESS_TOKEN='pk.near'");
         assertEquals("pk.near", MapboxToken.find(Map.of(), project).value());
+    }
+
+    @Test
+    public void testANoteBehindTheToken() throws IOException {
+        write(folder, "MAPBOX_ACCESS_TOKEN=pk.abc # my token from Mapbox\n");
+        assertEquals("pk.abc", MapboxToken.find(Map.of(), folder).value());
+        write(folder, "MAPBOX_ACCESS_TOKEN=\"pk.quoted\"  # my token\n");
+        assertEquals("pk.quoted", MapboxToken.find(Map.of(), folder).value());
+        write(folder, "MAPBOX_ACCESS_TOKEN='pk.single'#note\n");
+        assertEquals("pk.single", MapboxToken.find(Map.of(), folder).value());
+        // Only a note is no token
+        write(folder, "MAPBOX_ACCESS_TOKEN= # paste it here\n");
+        assertFalse(MapboxToken.find(Map.of(), folder).exists());
+        write(folder, "MAPBOX_ACCESS_TOKEN=#paste it here\n");
+        assertFalse(MapboxToken.find(Map.of(), folder).exists());
+        // A # inside the token itself stays
+        write(folder, "MAPBOX_ACCESS_TOKEN=pk.a#b\n");
+        assertEquals("pk.a#b", MapboxToken.find(Map.of(), folder).value());
+    }
+
+    @Test
+    public void testAFileFromNotepad() throws IOException {
+        // UTF-8 with the invisible mark at the start, as Notepad can save it
+        Files.write(folder.resolve(".env"), "\uFEFFMAPBOX_ACCESS_TOKEN=pk.notepad\r\n".getBytes(StandardCharsets.UTF_8));
+        assertEquals("pk.notepad", MapboxToken.find(Map.of(), folder).value());
     }
 
     @Test

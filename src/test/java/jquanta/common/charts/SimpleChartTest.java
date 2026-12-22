@@ -295,6 +295,154 @@ public class SimpleChartTest {
         Assertions.assertEquals(2, restyles[0], "once as a dot, once as a line");
     }
 
+    @Test
+    public void testInfinityIsRefused() {
+        SimpleChart chart = new SimpleChart("test");
+        chart.addPoint("a", 0, 1);
+        IllegalArgumentException refused =
+                Assertions.assertThrows(IllegalArgumentException.class, () -> chart.addPoint("a", 1, 1.0 / 0));
+        Assertions.assertTrue(refused.getMessage().contains("division by 0"), refused.getMessage());
+        Assertions.assertThrows(IllegalArgumentException.class, () -> chart.addPoint("a", Double.NaN, 1));
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> chart.addPoint("a", ONE_SECOND, new Temperature(Double.POSITIVE_INFINITY, Temperature.Unit.K)));
+
+        // The chart still works: it never got the wrong points
+        XYPlot plot = chart.createChart().getXYPlot();
+        Assertions.assertEquals(1, plot.getDataset().getItemCount(0));
+    }
+
+    @Test
+    public void testTwoWindowsBothStayLive() throws Exception {
+        SimpleChart chart = new SimpleChart("test");
+        chart.addPoint("a", 0, 1);
+        XYPlot first = chart.createChart().getXYPlot();
+        chart.addPoint("a", 1, 2);
+        XYPlot second = chart.createChart().getXYPlot();
+        chart.addPoint("a", 2, 3);
+        waitForTheOpenChart(chart);
+
+        Assertions.assertEquals(3, first.getDataset().getItemCount(0));
+        Assertions.assertEquals(3, second.getDataset().getItemCount(0));
+
+        chart.setXAxis("Count");
+        chart.addPoint("a", 3, 4);
+        waitForTheOpenChart(chart);
+        for (XYPlot plot : new XYPlot[] {first, second}) {
+            Assertions.assertEquals(4, plot.getDataset().getItemCount(0));
+            Assertions.assertEquals("Count", plot.getDomainAxis().getLabel());
+        }
+    }
+
+    @Test
+    public void testAClosedWindowGetsNoNewPoints() throws Exception {
+        SimpleChart chart = new SimpleChart("test");
+        chart.addPoint("a", 0, 1);
+        ChartPanel closed = (ChartPanel) chart.inside();
+        ChartPanel open = (ChartPanel) chart.inside();
+        closed.removeNotify();
+        chart.addPoint("a", 1, 2);
+        waitForTheOpenChart(chart);
+
+        Assertions.assertEquals(1, closed.getChart().getXYPlot().getDataset().getItemCount(0));
+        Assertions.assertEquals(2, open.getChart().getXYPlot().getDataset().getItemCount(0));
+    }
+
+    @Test
+    public void testATemperatureWithItsOwnUnitAndZero() {
+        // 20 K above 0 °C is 293.15 K, and 20 °C above 0 K is -253.15 °C
+        SimpleChart kelvin = new SimpleChart("test");
+        kelvin.addPoint("a", Duration.ZERO,
+                new Temperature(new TemperatureDifference(20, Temperature.Unit.K), Temperature.Reference.CELSIUS));
+        XYPlot plot = kelvin.createChart().getXYPlot();
+        Assertions.assertEquals("Temperature (K)", plot.getRangeAxis().getLabel());
+        Assertions.assertEquals(293.15, plot.getDataset().getYValue(0, 0), 0.001);
+
+        SimpleChart celsius = new SimpleChart("test");
+        celsius.addPoint("a", Duration.ZERO,
+                new Temperature(new TemperatureDifference(20, Temperature.Unit.degC), Temperature.Reference.KELVIN));
+        plot = celsius.createChart().getXYPlot();
+        Assertions.assertEquals("Temperature (°C)", plot.getRangeAxis().getLabel());
+        Assertions.assertEquals(-253.15, plot.getDataset().getYValue(0, 0), 0.001);
+    }
+
+    @Test
+    public void testTemperatures() {
+        SimpleChart chart = new SimpleChart("test");
+        chart.addPoint("tea", Duration.ZERO, new Temperature(80, Temperature.Unit.degC));
+        // The same scale, also in kelvin: 300 K is 26.85 °C
+        chart.addPoint("tea", new Duration(1, Duration.Unit.h), new Temperature(300, Temperature.Unit.K));
+
+        XYPlot plot = chart.createChart().getXYPlot();
+        Assertions.assertEquals("Temperature (°C)", plot.getRangeAxis().getLabel());
+        Assertions.assertEquals(80, plot.getDataset().getYValue(0, 0), 0.001);
+        Assertions.assertEquals(26.85, plot.getDataset().getYValue(0, 1), 0.001);
+    }
+
+    @Test
+    public void testTheUnitOfATemperatureChoosesItsZero() {
+        SimpleChart chart = new SimpleChart("test");
+        chart.addPoint("tea", Duration.ZERO, new Temperature(20, Temperature.Unit.degC));
+        chart.setYAxis("Tea", Temperature.Unit.K);
+        XYPlot plot = chart.createChart().getXYPlot();
+        Assertions.assertEquals("Tea (K)", plot.getRangeAxis().getLabel());
+        Assertions.assertEquals(293.15, plot.getDataset().getYValue(0, 0), 0.001);
+
+        chart.setYAxis("Tea", Temperature.Unit.degF);
+        Assertions.assertEquals(68, chart.createChart().getXYPlot().getDataset().getYValue(0, 0), 0.001);
+        chart.setYAxis("Tea");
+        Assertions.assertEquals(20, chart.createChart().getXYPlot().getDataset().getYValue(0, 0), 0.001);
+    }
+
+    @Test
+    public void testTimeOnTheClock() {
+        SimpleChart chart = new SimpleChart("test");
+        chart.addPoint("a", new Time(new Duration(90, Duration.Unit.s), Time.Reference.UNIX), new Length(1, Length.Unit.m));
+        chart.setXAxis("Time", Duration.Unit.min);
+        chart.addPoint("a", new Time(new Duration(3, Duration.Unit.min), Time.Reference.UNIX), new Length(2, Length.Unit.m));
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> chart.addPoint("a", ONE_SECOND, new Length(1, Length.Unit.m)));
+
+        XYPlot plot = chart.createChart().getXYPlot();
+        Assertions.assertEquals("Time (min)", plot.getDomainAxis().getLabel());
+        Assertions.assertEquals(1.5, plot.getDataset().getXValue(0, 0), 0.001);
+        Assertions.assertEquals(3, plot.getDataset().getXValue(0, 1), 0.001);
+    }
+
+    @Test
+    public void testATemperatureOnTheClock() {
+        SimpleChart chart = new SimpleChart("test");
+        chart.addPoint("tea", new Time(new Duration(60, Duration.Unit.s), Time.Reference.UNIX),
+                new Temperature(80, Temperature.Unit.degC));
+        chart.setXAxis("Time", Duration.Unit.min);
+
+        XYPlot plot = chart.createChart().getXYPlot();
+        Assertions.assertEquals("Time (min)", plot.getDomainAxis().getLabel());
+        Assertions.assertEquals("Temperature (°C)", plot.getRangeAxis().getLabel());
+        Assertions.assertEquals(1, plot.getDataset().getXValue(0, 0), 0.001);
+        Assertions.assertEquals(80, plot.getDataset().getYValue(0, 0), 0.001);
+    }
+
+    @Test
+    public void testTemperaturesFromAFixedPointAndDifferencesDontMix() {
+        SimpleChart chart = new SimpleChart("test");
+        chart.addPoint("tea", ONE_SECOND, new Temperature(20, Temperature.Unit.degC));
+        IllegalArgumentException mixed = Assertions.assertThrows(IllegalArgumentException.class,
+                () -> chart.addPoint("tea", ONE_SECOND, new TemperatureDifference(5, Temperature.Unit.K)));
+        Assertions.assertEquals("The y-axis of this chart shows Temperature (°C), so you cannot add TemperatureDifference (K) to it.",
+                mixed.getMessage());
+        Assertions.assertThrows(IllegalArgumentException.class, () -> chart.setYAxis("Tea", Length.Unit.m));
+    }
+
+    @Test
+    public void testTwoClocksThatDontFit() {
+        SimpleChart chart = new SimpleChart("test");
+        chart.addPoint("a", new Time(Duration.ZERO, Time.Reference.UNIX), Dimensionless.ONE);
+        IllegalArgumentException other = Assertions.assertThrows(IllegalArgumentException.class,
+                () -> chart.addPoint("a", new Time(Duration.ZERO, Time.Reference.GPS), Dimensionless.ONE));
+        Assertions.assertEquals("The x-axis of this chart counts from UNIX, but 0 s counts from GPS, and one can't be turned "
+                + "into the other. Use Time.Reference.UNIX for all points.", other.getMessage());
+    }
+
     /** The open chart changes on the Swing thread, about 30 times a second. This gives it all changes so far now. */
     private static void waitForTheOpenChart(SimpleChart chart) throws Exception {
         SwingUtilities.invokeAndWait(chart::updateTheOpenChart);

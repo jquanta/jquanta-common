@@ -25,6 +25,14 @@ final class Shapes {
         return line;
     }
 
+    /// A place has no size on the map: the dot is always equally large, at every zoom level.
+    static Path2D place(GeoPlace place) {
+        Path2D point = new Path2D.Double();
+        point.moveTo(Mercator.x(place.longitude()), Mercator.y(place.latitude()));
+        point.lineTo(Mercator.x(place.longitude()), Mercator.y(place.latitude()));
+        return point;
+    }
+
     /// Every point closer to the route than this distance: a circle around every place, and a strip along every line. They
     /// overlap, and that is no problem. All of them go around in the same direction, so together they are filled once.
     static Path2D zone(GeoCorridor corridor, double meters) {

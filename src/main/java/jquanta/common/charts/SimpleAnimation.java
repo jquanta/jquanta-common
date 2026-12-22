@@ -27,7 +27,7 @@ import javax.swing.*;
 ///
 /// A second in your program takes a second on the screen. Every ball draws a thin line, with a mark at equal moments. So if
 /// the marks are further apart, the ball goes faster.
-public class SimpleAnimation {
+public final class SimpleAnimation {
 
     private static final int MARGIN = 70;
     private static final int BALL_RADIUS = 12;
@@ -41,6 +41,8 @@ public class SimpleAnimation {
             new DecimalFormat("0.######", DecimalFormatSymbols.getInstance(Locale.ENGLISH));
 
     private final String title;
+    /// After [#show()], nothing changes anymore: the window may be reading it on the Swing thread.
+    private boolean shown;
     private final Map<String, List<Snapshot>> balls = new LinkedHashMap<>();
     private boolean sideways;
     private double pace = 1;
@@ -55,16 +57,23 @@ public class SimpleAnimation {
     /// Adds a moment to the ball with this name, for something that only goes up or down. The first time you use a name, a
     /// new ball is created. The balls are next to each other, so you can compare them.
     public void addPoint(String ballName, Duration time, Length height) {
+        notShownYet();
         add(ballName, new Snapshot(time.si, 0, height.si), false);
     }
 
     /// Adds a moment to the ball with this name, for something that also goes sideways. A meter is equally long in both
     /// directions, so you see the real shape of its path.
     public void addPoint(String ballName, Duration time, Length distance, Length height) {
+        notShownYet();
         add(ballName, new Snapshot(time.si, distance.si, height.si), true);
     }
 
     private void add(String ballName, Snapshot snapshot, boolean sideways) {
+        if (!Double.isFinite(snapshot.seconds) || !Double.isFinite(snapshot.distance) || !Double.isFinite(snapshot.height)) {
+            throw new IllegalArgumentException("The animation can't show " + ballName + " at " + NUMBER.format(snapshot.distance)
+                    + " m, " + NUMBER.format(snapshot.height) + " m after " + NUMBER.format(snapshot.seconds)
+                    + " s. Is there a division by 0 in your program?");
+        }
         if (!balls.isEmpty() && this.sideways != sideways) {
             throw new IllegalArgumentException("Give all points of this animation a distance, or none of them.");
         }
@@ -81,17 +90,29 @@ public class SimpleAnimation {
 
     /// Plays the animation faster or slower than in reality: 10 is ten times as fast, and 0.1 is ten times as slow.
     public void setPace(double pace) {
+        notShownYet();
         if (!(pace > 0)) {
             throw new IllegalArgumentException("The pace must be more than 0, and not " + NUMBER.format(pace) + ".");
         }
         this.pace = pace;
     }
 
-    /// Opens a window, and plays the animation. The program stops when you close the window.
+    private void notShownYet() {
+        if (shown) {
+            throw new IllegalStateException("This animation is shown already, so it can't change anymore. "
+                    + "Add everything before show().");
+        }
+    }
+
+    /// Opens a window, and plays the animation. When all windows are closed and your main method is done, the program stops.
+    ///
+    /// Add everything before this. After it, the animation doesn't change anymore, so a change is an
+    /// [IllegalStateException].
     public void show() {
         if (balls.isEmpty()) {
             throw new IllegalStateException("There is nothing to show yet. First add points to the animation.");
         }
+        shown = true;
         SwingUtilities.invokeLater(() -> {
             Player player = new Player();
             Windows.open(title, inside(player), 1024, 768);
@@ -230,8 +251,9 @@ public class SimpleAnimation {
             String label = NUMBER.format(i * step) + " m";
             g.drawString(label, MARGIN - 8 - g.getFontMetrics().stringWidth(label), (float) y + 5);
         }
-        if (sideways) {
-            step = niceStep(view.right - view.left, MOST_LINES);
+        step = niceStep(view.right - view.left, MOST_LINES);
+        // If everything goes straight up, there is no distance to show
+        if (sideways && step > 0) {
             for (long i = Math.round(Math.ceil(view.left / step)); i * step <= view.right; i++) {
                 String label = NUMBER.format(i * step) + " m";
                 g.drawString(label, (float) view.x(i * step) - g.getFontMetrics().stringWidth(label) / 2f,
