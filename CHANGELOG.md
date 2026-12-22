@@ -22,6 +22,7 @@ Not released yet.
 ### Tests
 
 - Tests for nearly all of the code: 99% of the lines, up from 92%. The maps are tested without the internet.
+- A test that fails when a public part has no comment, so that the Javadoc stays complete.
 
 ## 0.2.0 (22 December 2026)
 

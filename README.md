@@ -1,6 +1,6 @@
 # JQuanta Common
 
-**What all subjects of [Learn and play with science, in Java](https://jquanta.dev/) share.** [The architecture](https://jquanta.dev/docs/architecture.html) shows where it fits.
+**What all subjects of [Learn and play with science, in Java](https://jquanta.dev/) share.** [The architecture](https://jquanta.dev/docs/architecture.html) shows where it fits, and [the Javadoc](https://jquanta.dev/javadoc/common/) describes every class and method.
 
 ## Charts and drawings
 
