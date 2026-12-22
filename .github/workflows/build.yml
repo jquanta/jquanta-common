@@ -16,6 +16,12 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v7
+      # Every package has a description, for the Javadoc
+      - name: Every package has a package-info.java
+        run: |
+          missing=$(find . -path '*/src/main/java/*' -name '*.java' -not -name package-info.java -exec dirname {} \; | sort -u |
+            while read -r package; do [ -f "$package/package-info.java" ] || echo "$package"; done)
+          if [ -n "$missing" ]; then echo "::error::No package-info.java in: $missing"; exit 1; fi
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
