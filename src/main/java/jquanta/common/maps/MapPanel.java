@@ -8,6 +8,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.IOException;
 import java.net.URI;
+import java.nio.file.Path;
 import java.util.List;
 import javax.swing.*;
 
@@ -31,9 +32,17 @@ class MapPanel extends JPanel {
     /** Without internet, it looks again after a while. */
     private final Timer again = new Timer(5000, _ -> repaint());
     private boolean missing;
+    /** Where the tiles are kept on your disk. */
+    private final Path folder;
 
     MapPanel(List<MapView.Layer> layers) {
+        this(layers, TileStore.FOLDER);
+    }
+
+    /** For the tests: with the tiles in another folder. */
+    MapPanel(List<MapView.Layer> layers, Path folder) {
         super(null);
+        this.folder = folder;
         map = new MapView(layers);
         legend = legend(layers);
         buttons.setOpaque(false);
@@ -53,7 +62,7 @@ class MapPanel extends JPanel {
     void start(MapboxToken token) {
         TileStore tiles;
         if (token.isPublic()) {
-            tiles = new TileStore(TileStore.FOLDER, token.value(), false,
+            tiles = new TileStore(folder, token.value(), false,
                     answer -> SwingUtilities.invokeLater(() -> hear(answer, token)));
             show(MapSource.MAPBOX_OUTDOORS, tiles);
         } else {
@@ -74,13 +83,14 @@ class MapPanel extends JPanel {
     }
 
     private TileStore openStreetMap() {
-        TileStore tiles = new TileStore(TileStore.FOLDER, "", true,
+        TileStore tiles = new TileStore(folder, "", true,
                 answer -> SwingUtilities.invokeLater(() -> hear(answer, null)));
         show(MapSource.OPENSTREETMAP, tiles);
         return tiles;
     }
 
-    private void hear(TileStore.Answer answer, MapboxToken token) {
+    /** What the map does when a tile comes, or doesn't come. Not private, so the tests can call it. */
+    void hear(TileStore.Answer answer, MapboxToken token) {
         switch (answer) {
             case TILE -> {
                 if (missing) {

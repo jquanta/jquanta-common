@@ -5,6 +5,7 @@ import org.jxmapviewer.cache.LocalCache;
 
 import java.awt.*;
 import java.awt.image.BufferedImage;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.*;
@@ -84,20 +85,23 @@ public class SimpleMap {
      */
     public void show() {
         MapboxToken token = MapboxToken.find();
-        SwingUtilities.invokeLater(() -> {
-            MapPanel panel = new MapPanel(layers());
-            panel.setPreferredSize(new Dimension(1000, 750));
-            JFrame window = new JFrame(title);
-            window.add(panel);
-            if (!infos.isEmpty()) {
-                window.add(InfoPanel.withScrollBar(infos), BorderLayout.EAST);
-            }
-            window.pack();
-            window.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-            window.setLocationRelativeTo(null);
-            panel.start(token);
-            window.setVisible(true);
-        });
+        SwingUtilities.invokeLater(() -> window(token, TileStore.FOLDER).setVisible(true));
+    }
+
+    /** The window with the map, before you see it. The tests give it another folder for the tiles. */
+    JFrame window(MapboxToken token, Path folder) {
+        MapPanel panel = new MapPanel(layers(), folder);
+        panel.setPreferredSize(new Dimension(1000, 750));
+        JFrame window = new JFrame(title);
+        window.add(panel);
+        if (!infos.isEmpty()) {
+            window.add(InfoPanel.withScrollBar(infos), BorderLayout.EAST);
+        }
+        window.pack();
+        window.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        window.setLocationRelativeTo(null);
+        panel.start(token);
+        return window;
     }
 
     /** For the tests: the same map, without a window. */

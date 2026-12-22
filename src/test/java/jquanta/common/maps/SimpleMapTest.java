@@ -2,8 +2,12 @@ package jquanta.common.maps;
 
 import org.djunits.quantity.Length;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIf;
+import org.junit.jupiter.api.io.TempDir;
 import org.jxmapviewer.cache.LocalCache;
 
+import java.awt.Component;
+import java.awt.Container;
 import java.awt.Point;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
@@ -11,10 +15,15 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JComponent;
+import javax.swing.JFrame;
 import javax.swing.JTextArea;
+import javax.swing.SwingUtilities;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -158,6 +167,80 @@ public class SimpleMapTest {
         SimpleMap map = new SimpleMap("");
         assertThrows(IllegalArgumentException.class, () -> map.addBuffer("zone", EAST, new Length(0, Length.Unit.m)));
         assertThrows(IllegalArgumentException.class, () -> map.addBuffer("zone", EAST, new Length(Double.NaN, Length.Unit.m)));
+        assertThrows(IllegalArgumentException.class,
+                () -> map.addBuffer("zone", EAST, new Length(Double.POSITIVE_INFINITY, Length.Unit.m)));
+    }
+
+    @Test
+    public void testZoneAroundARouteThatStandsStill() {
+        // Twice the same place: that part of the zone is only the circle around it
+        GeoCorridor waits = GeoCorridor.of(new GeoPlace(0, 10), new GeoPlace(0, 10), new GeoPlace(0, 10.2));
+        SimpleMap map = new SimpleMap("");
+        map.addBuffer("zone", waits, new Length(2, Length.Unit.km));
+        SimpleMap same = new SimpleMap("");
+        same.addBuffer("zone", EAST, new Length(2, Length.Unit.km));
+        assertTrue(sameImage(image(same), image(map)));
+    }
+
+    /** The window is never shown, so it never asks for a tile. */
+    @Test
+    @DisabledIf("java.awt.GraphicsEnvironment#isHeadless")
+    public void testWindowWithTheInformation(@TempDir Path folder) throws Exception {
+        SimpleMap map = new SimpleMap("My map");
+        map.addCorridor("east", EAST);
+        map.addInfo("Length", "22.2 km");
+        map.addInfo("Question", "How long?");
+        JFrame window = window(map, folder);
+        try {
+            assertEquals("My map", window.getTitle());
+            assertFalse(window.isVisible());
+            assertEquals(List.of("Length", "22.2 km", "Question", "How long?"), texts(window.getContentPane()));
+            assertEquals(1, parts(window.getContentPane(), MapPanel.class).size());
+        } finally {
+            SwingUtilities.invokeAndWait(window::dispose);
+        }
+    }
+
+    @Test
+    @DisabledIf("java.awt.GraphicsEnvironment#isHeadless")
+    public void testWindowWithoutInformation(@TempDir Path folder) throws Exception {
+        SimpleMap map = new SimpleMap("");
+        map.addCorridor("east", EAST);
+        JFrame window = window(map, folder);
+        try {
+            assertEquals(List.of(), texts(window.getContentPane()), "no panel on the right side");
+            assertEquals(1, parts(window.getContentPane(), MapPanel.class).size());
+        } finally {
+            SwingUtilities.invokeAndWait(window::dispose);
+        }
+    }
+
+    private static JFrame window(SimpleMap map, Path folder) throws Exception {
+        AtomicReference<JFrame> window = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> window.set(map.window(new MapboxToken("", ""), folder)));
+        return window.get();
+    }
+
+    private static List<String> texts(Container container) {
+        return parts(container, JTextArea.class).stream().map(JTextArea::getText).toList();
+    }
+
+    private static <T> List<T> parts(Container container, Class<T> kind) {
+        List<T> parts = new ArrayList<>();
+        for (Component part : container.getComponents()) {
+            if (kind.isInstance(part)) {
+                parts.add(kind.cast(part));
+            }
+            if (part instanceof Container inner) {
+                parts.addAll(parts(inner, kind));
+            }
+        }
+        return parts;
+    }
+
+    private static boolean sameImage(BufferedImage one, BufferedImage other) {
+        return Arrays.equals(one.getRGB(0, 0, one.getWidth(), one.getHeight(), null, 0, one.getWidth()),
+                other.getRGB(0, 0, other.getWidth(), other.getHeight(), null, 0, other.getWidth()));
     }
 
     private static MapView map() {

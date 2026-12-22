@@ -1,8 +1,10 @@
 package jquanta.common.maps;
 
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -51,6 +53,27 @@ public class MapboxTokenTest {
     @Test
     public void testTokenIsNotInTheText() {
         assertEquals("a token from here", new MapboxToken("pk.secret", "here").toString());
+    }
+
+    @Test
+    public void testNoTokenInTheText() {
+        MapboxToken none = new MapboxToken("", "here");
+        assertFalse(none.exists());
+        assertNotEquals(new MapboxToken("pk.secret", "here").toString(), none.toString());
+    }
+
+    @Test
+    public void testFileThatCannotBeReadIsSkipped() throws IOException {
+        write(folder, "MAPBOX_ACCESS_TOKEN=pk.above");
+        Path project = Files.createDirectories(folder.resolve("physics"));
+        write(project, "MAPBOX_ACCESS_TOKEN=pk.closed");
+        File closed = project.resolve(".env").toFile();
+        Assumptions.assumeTrue(closed.setReadable(false) && !closed.canRead(), "only if the file can be closed");
+        try {
+            assertEquals("pk.above", MapboxToken.find(Map.of(), project).value());
+        } finally {
+            closed.setReadable(true);
+        }
     }
 
     private static void write(Path folder, String text) throws IOException {
