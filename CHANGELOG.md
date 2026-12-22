@@ -10,6 +10,8 @@ Not released yet.
 
 - A description of every package in the Javadoc.
 - A footer with the license on every page of the Javadoc.
+- A comment on every public part, with real paragraphs, examples and formulas such as 1/2 · 2/3 = 1/3. The comments are written in Markdown now.
+- Links from the Javadoc to the DJUnits types, so you see `Mass` instead of `org.djunits.quantity.Mass`.
 
 ### Fixed
 

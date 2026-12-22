@@ -21,28 +21,26 @@ import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-/**
- * The map itself, without anything around it: the tiles, and the lines and zones on top of them. You can drag it, and
- * zoom with the wheel or a double click.
- *
- * JXMapViewer2 does the hard part. The zoom level 0 is the closest one, and a larger number is farther away.
- */
+/// The map itself, without anything around it: the tiles, and the lines and zones on top of them. You can drag it, and
+/// zoom with the wheel or a double click.
+///
+/// JXMapViewer2 does the hard part. The zoom level 0 is the closest one, and a larger number is farther away.
 class MapView extends JXMapViewer {
 
-    /** JXMapViewer2 writes a page of text for every tile that doesn't come. Our own window has a clear message. */
+    /// JXMapViewer2 writes a page of text for every tile that doesn't come. Our own window has a clear message.
     private static final Logger QUIET = Logger.getLogger("org.jxmapviewer");
 
     static {
         QUIET.setLevel(Level.OFF);
     }
 
-    /** Something to draw. The shape is in the coordinates of Mercator, and a zone is filled. */
+    /// Something to draw. The shape is in the coordinates of Mercator, and a zone is filled.
     record Layer(String name, Path2D shape, Color color, boolean zone) {
     }
 
-    /** With this border, nothing is under the texts and the buttons. */
+    /// With this border, nothing is under the texts and the buttons.
     private static final int BORDER = 60;
-    /** Don't start closer than this. Otherwise you see one street, and don't know where you are. */
+    /// Don't start closer than this. Otherwise you see one street, and don't know where you are.
     private static final int CLOSEST_START = 3;
     private static final Color EMPTY = new Color(0xEEECE8);
 
@@ -75,7 +73,7 @@ class MapView extends JXMapViewer {
         addMouseWheelListener(zoom);
     }
 
-    /** Shows the map of this source. You keep looking at the same place. */
+    /// Shows the map of this source. You keep looking at the same place.
     void show(MapSource source, LocalCache tiles) {
         TileFactoryInfo info = source.info();
         boolean first = getTileFactory().getInfo().getMaximumZoomLevel() != MapSource.FARTHEST;
@@ -85,7 +83,7 @@ class MapView extends JXMapViewer {
         setTileFactory(factory);
     }
 
-    /** Goes to the place where all layers fit. Without layers, it shows the whole world. */
+    /// Goes to the place where all layers fit. Without layers, it shows the whole world.
     void fit() {
         Rectangle2D all = layers.stream().map(layer -> layer.shape().getBounds2D())
                 .reduce(Rectangle2D::createUnion).orElse(new Rectangle2D.Double(0, 0.1, 1, 0.8));
@@ -98,7 +96,7 @@ class MapView extends JXMapViewer {
         setCenter(new Point2D.Double(all.getCenterX() * world(zoom), all.getCenterY() * world(zoom)));
     }
 
-    /** How many pixels wide the whole world is. */
+    /// How many pixels wide the whole world is.
     private static double world(int zoom) {
         return MapSource.LARGEST_WORLD >> zoom;
     }
@@ -107,7 +105,7 @@ class MapView extends JXMapViewer {
         zoom(steps, new Point(getWidth() / 2, getHeight() / 2));
     }
 
-    /** Zooms, while the place under the mouse stays where it is. */
+    /// Zooms, while the place under the mouse stays where it is.
     private void zoom(int steps, Point mouse) {
         int zoom = Math.clamp(getZoom() + steps, 0, MapSource.FARTHEST);
         double factor = world(zoom) / world(getZoom());
@@ -119,7 +117,7 @@ class MapView extends JXMapViewer {
         setCenter(new Point2D.Double(x, y));
     }
 
-    /** A trackpad sends many small steps. Together they have to be one whole step, and not too many after each other. */
+    /// A trackpad sends many small steps. Together they have to be one whole step, and not too many after each other.
     private void turnWheel(MouseWheelEvent event) {
         wheel += event.getPreciseWheelRotation();
         if (Math.abs(wheel) >= 1 && event.getWhen() - lastWheelZoom > 120) {
@@ -129,21 +127,19 @@ class MapView extends JXMapViewer {
         }
     }
 
-    /** Moves your view. One step is a quarter of the window. */
+    /// Moves your view. One step is a quarter of the window.
     void pan(int right, int down) {
         setCenter(new Point2D.Double(getCenter().getX() + right * getWidth() / 4.0, getCenter().getY() + down * getHeight() / 4.0));
     }
 
-    /** The place in the middle. */
+    /// The place in the middle.
     GeoPlace place() {
         GeoPosition middle = getCenterPosition();
         return new GeoPlace(Math.clamp(middle.getLatitude(), -90, 90), Math.IEEEremainder(middle.getLongitude(), 360));
     }
 
-    /**
-     * Draws the tiles. The tiles of Mapbox have twice as many pixels as their size on the screen, so they are sharp on a
-     * good screen. JXMapViewer2 itself would draw them twice as large.
-     */
+    /// Draws the tiles. The tiles of Mapbox have twice as many pixels as their size on the screen, so they are sharp on a
+    /// good screen. JXMapViewer2 itself would draw them twice as large.
     @Override
     protected void drawMapTiles(Graphics graphics, int zoom, Rectangle view) {
         Graphics2D g = (Graphics2D) graphics.create();

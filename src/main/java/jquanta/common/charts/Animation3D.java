@@ -24,37 +24,33 @@ import java.util.Map;
 import javax.imageio.ImageIO;
 import javax.swing.*;
 
-/**
- * Shows how things move in three directions. It works like {@link PlanetaryAnimation}, but every place is a vector.
- *
- * <pre>
- * Animation3D animation = new Animation3D("My animation");
- * animation.addPoint("Satellite", time, Vector3.Col.of(x, y, z));
- * animation.show();
- * </pre>
- *
- * The z-axis points up. What is far away is smaller, and things can hide behind each other. The camera slowly goes around, because
- * that's how you see what is in front. You can also drag the picture with your mouse to look from another side, zoom with the
- * scroll wheel, and move the picture if you drag it with the right mouse button or with Shift.
- *
- * <p>The map of the Earth is a smaller version of the Blue Marble of NASA Earth Observatory. It is in the public domain.
- */
+/// Shows how things move in three directions. It works like [PlanetaryAnimation], but every place is a vector.
+///
+/// ```
+/// Animation3D animation = new Animation3D("My animation");
+/// animation.addPoint("Satellite", time, Vector3.Col.of(x, y, z));
+/// animation.show();
+/// ```
+///
+/// The z-axis points up. What is far away is smaller, and things can hide behind each other. The camera slowly goes around, because
+/// that's how you see what is in front. You can also drag the picture with your mouse to look from another side, zoom with the
+/// scroll wheel, and move the picture if you drag it with the right mouse button or with Shift.
+///
+/// The map of the Earth is a smaller version of the Blue Marble of NASA Earth Observatory. It is in the public domain.
 public class Animation3D {
 
     private static final Color LINE = new Color(0x6F86C9);
     private static final int TAIL_PIECES = 400;
     private static final int STEPS_PER_PIECE = 15;
-    /** How far away the camera is. 1 is the edge of everything that you can see. */
+    /// How far away the camera is. 1 is the edge of everything that you can see.
     private static final double CAMERA_DISTANCE = 4;
     private static final double DEGREES_PER_PIXEL = 0.4;
-    /** How much larger one click of the scroll wheel makes it. */
+    /// How much larger one click of the scroll wheel makes it.
     private static final double ZOOM_PER_CLICK = 1.15;
     private static final double LEAST_ZOOM = 0.2;
     private static final double MOST_ZOOM = 50;
-    /**
-     * A map on a ball is drawn at most this many pixels wide, and made larger if the ball is larger. That keeps it fast, and the
-     * map of the Earth has no more detail anyway.
-     */
+    /// A map on a ball is drawn at most this many pixels wide, and made larger if the ball is larger. That keeps it fast, and the
+    /// map of the Earth has no more detail anyway.
     private static final int MOST_MAP_PIXELS = 512;
 
     private final String title;
@@ -74,14 +70,15 @@ public class Animation3D {
     private double panDown;
     private Scene scene;
 
+    /// A new, empty animation. Nothing is shown until you call [#show()].
+    ///
+    /// @param title the title of the window
     public Animation3D(String title) {
         this.title = title;
     }
 
-    /**
-     * Adds a moment to the body with this name. The first time you use a name, a new body is created. A body with only one point
-     * stands still.
-     */
+    /// Adds a moment to the body with this name. The first time you use a name, a new body is created. A body with only one point
+    /// stands still.
     public void addPoint(String bodyName, Duration time, Vector3.Col<Length> position) {
         List<Snapshot> snapshots = bodies.computeIfAbsent(bodyName, name -> new ArrayList<>());
         if (!snapshots.isEmpty() && time.si < snapshots.getLast().seconds) {
@@ -94,12 +91,12 @@ public class Animation3D {
         scene = null;
     }
 
-    /** Draws a thin line that stands still, from point to point. */
+    /// Draws a thin line that stands still, from point to point.
     public void addLine(List<Vector3.Col<Length>> points) {
         addLine(points, LINE);
     }
 
-    /** Draws a thin line in this color, from point to point. */
+    /// Draws a thin line in this color, from point to point.
     public void addLine(List<Vector3.Col<Length>> points, Color color) {
         if (points.size() < 2) {
             throw new IllegalArgumentException("A line needs at least 2 points, and not " + points.size() + ".");
@@ -108,11 +105,9 @@ public class Animation3D {
         scene = null;
     }
 
-    /**
-     * Draws a map on a body, for example {@link #earthMap()}. The map shows the whole world, from 180 degrees west on the left to
-     * 180 degrees east on the right, and from the North Pole at the top to the South Pole at the bottom. The North Pole is on the
-     * z-axis, and the x-axis goes through 0 degrees.
-     */
+    /// Draws a map on a body, for example [#earthMap()]. The map shows the whole world, from 180 degrees west on the left to
+    /// 180 degrees east on the right, and from the North Pole at the top to the South Pole at the bottom. The North Pole is on the
+    /// z-axis, and the x-axis goes through 0 degrees.
     public void setMap(String bodyName, BufferedImage map) {
         if (map.getWidth() != 2 * map.getHeight()) {
             throw new IllegalArgumentException("A map of the whole world is twice as wide as it is high, and not "
@@ -121,7 +116,7 @@ public class Animation3D {
         maps.put(bodyName, map);
     }
 
-    /** Lets a body turn around its z-axis, once in this time. For the Earth, that is one day. Without this, it stands still. */
+    /// Lets a body turn around its z-axis, once in this time. For the Earth, that is one day. Without this, it stands still.
     public void setDayLength(String bodyName, Duration oneTurn) {
         if (!oneTurn.gt0()) {
             throw new IllegalArgumentException("A day must be longer than 0, and not " + oneTurn + ".");
@@ -129,7 +124,7 @@ public class Animation3D {
         dayLengths.put(bodyName, oneTurn.si);
     }
 
-    /** A map of the Earth, made from photos by satellites: the Blue Marble of NASA. */
+    /// A map of the Earth, made from photos by satellites: the Blue Marble of NASA.
     public static BufferedImage earthMap() {
         try (InputStream file = Animation3D.class.getResourceAsStream("earth.jpg")) {
             return ImageIO.read(file);
@@ -138,12 +133,12 @@ public class Animation3D {
         }
     }
 
-    /** Draws a body in this color. Without this, it gets one that the others don't have yet. */
+    /// Draws a body in this color. Without this, it gets one that the others don't have yet.
     public void setColor(String bodyName, Color color) {
         colors.put(bodyName, color);
     }
 
-    /** Draws a body in its real size. Without this, or if it would be too small to see, it is a dot. */
+    /// Draws a body in its real size. Without this, or if it would be too small to see, it is a dot.
     public void setRadius(String bodyName, Length radius) {
         if (!radius.gt0()) {
             throw new IllegalArgumentException("The radius of " + bodyName + " must be more than 0, and not " + radius + ".");
@@ -152,7 +147,7 @@ public class Animation3D {
         scene = null;
     }
 
-    /** How long you want to look at the whole animation. Without this, it takes 20 seconds. */
+    /// How long you want to look at the whole animation. Without this, it takes 20 seconds.
     public void setPlayingTime(Duration playingTime) {
         if (!playingTime.gt0()) {
             throw new IllegalArgumentException("The playing time must be more than 0, and not " + playingTime + ".");
@@ -160,7 +155,7 @@ public class Animation3D {
         playingSeconds = playingTime.si;
     }
 
-    /** Shows only the last part of the way that a body has gone, for example the last 100 seconds. */
+    /// Shows only the last part of the way that a body has gone, for example the last 100 seconds.
     public void setTail(Duration tail) {
         if (!tail.gt0()) {
             throw new IllegalArgumentException("The tail must be more than 0, and not " + tail + ".");
@@ -168,23 +163,19 @@ public class Animation3D {
         tailSeconds = tail.si;
     }
 
-    /**
-     * Where the camera is at the start. The first angle goes around the z-axis, and is 0 above the x-axis. The second tells how
-     * high the camera is: 90 degrees looks straight down.
-     */
+    /// Where the camera is at the start. The first angle goes around the z-axis, and is 0 above the x-axis. The second tells how
+    /// high the camera is: 90 degrees looks straight down.
     public void lookFrom(Angle around, Angle above) {
         this.around = around.si;
         this.above = straightUpAtMost(above.si);
     }
 
-    /** How far the camera goes around during the animation. Without this, it's 90 degrees. With 0, it stands still. */
+    /// How far the camera goes around during the animation. Without this, it's 90 degrees. With 0, it stands still.
     public void turnCamera(Angle turn) {
         this.turn = turn.si;
     }
 
-    /**
-     * Opens a window, and plays the animation. The program stops when you close the window.
-     */
+    /// Opens a window, and plays the animation. The program stops when you close the window.
     public void show() {
         if (bodies.isEmpty()) {
             throw new IllegalStateException("There is nothing to show yet. First add points to the animation.");
@@ -196,7 +187,7 @@ public class Animation3D {
         });
     }
 
-    /** What the window shows: the animation, with a button below it to play it again. */
+    /// What the window shows: the animation, with a button below it to play it again.
     JPanel inside(Player player) {
         JButton again = new JButton("Again");
         again.addActionListener(click -> player.play());
@@ -210,23 +201,23 @@ public class Animation3D {
         return inside;
     }
 
-    /** When the last body stops. */
+    /// When the last body stops.
     double end() {
         return bodies.values().stream().mapToDouble(snapshots -> snapshots.getLast().seconds).max().orElse(0);
     }
 
-    /** Which moment of the animation to show, if it has been playing for so many nanoseconds. */
+    /// Which moment of the animation to show, if it has been playing for so many nanoseconds.
     double secondsAfter(long nanoseconds) {
         return Math.min(1, nanoseconds / 1e9 / playingSeconds) * end();
     }
 
-    /** Goes around if you drag the picture to the left or the right, and up or down if you drag it down or up. */
+    /// Goes around if you drag the picture to the left or the right, and up or down if you drag it down or up.
     void drag(int pixelsRight, int pixelsDown) {
         around -= Math.toRadians(pixelsRight * DEGREES_PER_PIXEL);
         above = straightUpAtMost(above + Math.toRadians(pixelsDown * DEGREES_PER_PIXEL));
     }
 
-    /** Makes everything larger, around the middle of the window. Less than 1 makes it smaller. */
+    /// Makes everything larger, around the middle of the window. Less than 1 makes it smaller.
     void zoom(double factor) {
         double before = zoom;
         zoom = Math.clamp(zoom * factor, LEAST_ZOOM, MOST_ZOOM);
@@ -235,7 +226,7 @@ public class Animation3D {
         panDown *= zoom / before;
     }
 
-    /** Moves the picture, as far as you dragged it. */
+    /// Moves the picture, as far as you dragged it.
     void pan(int pixelsRight, int pixelsDown) {
         panRight += pixelsRight;
         panDown += pixelsDown;
@@ -245,7 +236,7 @@ public class Animation3D {
         return Math.clamp(angle, -Math.PI / 2, Math.PI / 2);
     }
 
-    /** Where a body is at this time. Between two points, it goes in a straight line from one to the other. */
+    /// Where a body is at this time. Between two points, it goes in a straight line from one to the other.
     Place positionAt(String bodyName, double seconds) {
         List<Snapshot> snapshots = bodies.get(bodyName);
         if (seconds <= snapshots.getFirst().seconds) {
@@ -270,7 +261,7 @@ public class Animation3D {
         return from.place.towards(to.place, (seconds - from.seconds) / (to.seconds - from.seconds));
     }
 
-    /** Draws one moment of the animation: first what is far away, and then what is in front of it. */
+    /// Draws one moment of the animation: first what is far away, and then what is in front of it.
     void draw(Graphics2D g, int width, int height, double seconds) {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
@@ -317,10 +308,8 @@ public class Animation3D {
         PlanetaryAnimation.drawScale(g, width, height, view.pixelsPerMeter);
     }
 
-    /**
-     * Draws the map on the ball, with light from the top left, like {@link PlanetaryAnimation#drawBody}. For every pixel, it
-     * looks up where on the ball it is, and which place on the map that is.
-     */
+    /// Draws the map on the ball, with light from the top left, like [PlanetaryAnimation#drawBody]. For every pixel, it
+    /// looks up where on the ball it is, and which place on the map that is.
     private void drawMap(Graphics2D g, View view, String name, Point2D middle, double radius, double seconds) {
         BufferedImage map = maps.get(name);
         int size = (int) Math.min(Math.ceil(2 * radius), MOST_MAP_PIXELS);
@@ -357,7 +346,7 @@ public class Animation3D {
                 (int) Math.round(2 * radius), (int) Math.round(2 * radius), null);
     }
 
-    /** The color of the map at this latitude and longitude, in radians. */
+    /// The color of the map at this latitude and longitude, in radians.
     static int mapColor(BufferedImage map, double latitude, double longitude) {
         double east = (longitude / (2 * Math.PI) + 0.5) % 1;
         int column = (int) ((east < 0 ? east + 1 : east) * map.getWidth()) % map.getWidth();
@@ -369,7 +358,7 @@ public class Animation3D {
         return (int) Math.clamp((color & 0xFF) * light, 0, 255);
     }
 
-    /** In pieces, from old to new. An old piece is thinner, and you can almost look through it. */
+    /// In pieces, from old to new. An old piece is thinner, and you can almost look through it.
     private void addTail(List<Piece> pieces, View view, String name, double seconds) {
         double first = bodies.get(name).getFirst().seconds;
         double start = Math.max(first, seconds - tailSeconds);
@@ -392,7 +381,7 @@ public class Animation3D {
         }
     }
 
-    /** A bit weaker and thinner if it's far away. */
+    /// A bit weaker and thinner if it's far away.
     private Piece stroke(View view, List<Place> places, Color color, double light, double thickness) {
         Path2D path = new Path2D.Double();
         for (int i = 0; i < places.size(); i++) {
@@ -410,7 +399,7 @@ public class Animation3D {
                 new BasicStroke((float) (thickness * middle.zoom), BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND), null);
     }
 
-    /** A place in space, in meters. */
+    /// A place in space, in meters.
     record Place(double x, double y, double z) {
 
         static Place of(Vector3.Col<Length> position) {
@@ -432,11 +421,11 @@ public class Animation3D {
     private record Line(List<Place> places, Color color) {
     }
 
-    /** Where you see a place on the screen, how many meters it is closer than the middle, and how much larger that makes it. */
+    /// Where you see a place on the screen, how many meters it is closer than the middle, and how much larger that makes it.
     record Dot(Point2D pixel, double near, double zoom) {
     }
 
-    /** Something to draw: a part of a line, or a body. */
+    /// Something to draw: a part of a line, or a body.
     private record Piece(double near, Path2D path, Color color, Stroke stroke, Runnable body) {
 
         Piece(double near, Runnable body) {
@@ -444,7 +433,7 @@ public class Animation3D {
         }
     }
 
-    /** A ball around everything, also around the places where something will come later. It fits on the screen from every side. */
+    /// A ball around everything, also around the places where something will come later. It fits on the screen from every side.
     private record Scene(Place middle, double radius) {
     }
 
@@ -477,7 +466,7 @@ public class Animation3D {
         return (lowest + highest) / 2;
     }
 
-    /** Translates places in space to places on the screen, for where the camera is now. */
+    /// Translates places in space to places on the screen, for where the camera is now.
     class View {
 
         private final int width;
@@ -512,27 +501,27 @@ public class Animation3D {
                     height / 2.0 + panDown - up * pixelsPerMeter * zoom), near, zoom);
         }
 
-        /** The direction to the right on the screen, as x, y and z. */
+        /// The direction to the right on the screen, as x, y and z.
         double[] right() {
             return new double[] {-Math.sin(around), Math.cos(around), 0};
         }
 
-        /** The direction up on the screen. */
+        /// The direction up on the screen.
         double[] up() {
             return new double[] {-Math.cos(around) * Math.sin(above), -Math.sin(around) * Math.sin(above), Math.cos(above)};
         }
 
-        /** The direction to the camera. */
+        /// The direction to the camera.
         double[] toCamera() {
             return new double[] {Math.cos(around) * Math.cos(above), Math.sin(around) * Math.cos(above), Math.sin(above)};
         }
 
-        /** How large a body is on the screen. */
+        /// How large a body is on the screen.
         double radius(String name, Dot dot) {
             return Math.max(PlanetaryAnimation.DOT_RADIUS, radii.getOrDefault(name, 0.0) * pixelsPerMeter * dot.zoom);
         }
 
-        /** If a larger body is in front of it. */
+        /// If a larger body is in front of it.
         boolean isHidden(String name, double seconds) {
             Dot dot = dot(positionAt(name, seconds));
             return bodies.keySet().stream().anyMatch(other -> {
@@ -543,7 +532,7 @@ public class Animation3D {
         }
     }
 
-    /** Shows the moment that belongs to the time on a real clock, so a slow computer doesn't make the bodies go slower. */
+    /// Shows the moment that belongs to the time on a real clock, so a slow computer doesn't make the bodies go slower.
     class Player extends JPanel {
 
         final Timer timer = new Timer(PlanetaryAnimation.MILLISECONDS_PER_PICTURE, tick -> next(System.nanoTime()));
@@ -586,7 +575,7 @@ public class Animation3D {
             timer.start();
         }
 
-        /** Goes to the moment that belongs to this time on the clock of the computer, in nanoseconds. */
+        /// Goes to the moment that belongs to this time on the clock of the computer, in nanoseconds.
         void next(long now) {
             seconds = secondsAfter(now - start);
             if (seconds == end()) {
@@ -600,7 +589,7 @@ public class Animation3D {
             draw((Graphics2D) g.create(), getWidth(), getHeight(), seconds);
         }
 
-        /** The window closes, so stop. Otherwise the program would keep going. */
+        /// The window closes, so stop. Otherwise the program would keep going.
         @Override
         public void removeNotify() {
             timer.stop();

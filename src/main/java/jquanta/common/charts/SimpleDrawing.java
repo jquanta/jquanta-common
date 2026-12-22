@@ -10,20 +10,18 @@ import java.util.List;
 import java.util.Map;
 import javax.swing.*;
 
-/**
- * Makes a drawing in three steps: create it, add points, show it. You don't need to know how it works to use it.
- *
- * <pre>
- * SimpleDrawing drawing = new SimpleDrawing("My drawing");
- * drawing.addPoint("Name of the line", x, y);
- * drawing.show();
- * </pre>
- *
- * Points with the same name are connected to a line, in the order in which you add them. With addDot, you get loose dots.
- * Every name has its own color. Larger numbers for y are higher, and the drawing always fits in the window.
- *
- * It works like SimpleChart, but without axes. And one step up is as long as one step to the right, so a circle stays round.
- */
+/// Makes a drawing in three steps: create it, add points, show it. You don't need to know how it works to use it.
+///
+/// ```
+/// SimpleDrawing drawing = new SimpleDrawing("My drawing");
+/// drawing.addPoint("Name of the line", x, y);
+/// drawing.show();
+/// ```
+///
+/// Points with the same name are connected to a line, in the order in which you add them. With addDot, you get loose dots.
+/// Every name has its own color. Larger numbers for y are higher, and the drawing always fits in the window.
+///
+/// It works like SimpleChart, but without axes. And one step up is as long as one step to the right, so a circle stays round.
 public class SimpleDrawing {
 
     static final Color[] COLORS = {
@@ -40,20 +38,19 @@ public class SimpleDrawing {
     private final Map<String, List<Point>> dots = new LinkedHashMap<>();
     private final List<String> names = new ArrayList<>();
 
+    /// A new, empty drawing. Nothing is shown until you call [#show()].
+    ///
+    /// @param title the title of the window and of the drawing
     public SimpleDrawing(String title) {
         this.title = title;
     }
 
-    /**
-     * Adds a point to the line with this name. The first time you use a name, a new line is created.
-     */
+    /// Adds a point to the line with this name. The first time you use a name, a new line is created.
     public void addPoint(String lineName, double x, double y) {
         add(lines, lineName, x, y);
     }
 
-    /**
-     * Adds a loose dot. Dots with the same name have the same color.
-     */
+    /// Adds a loose dot. Dots with the same name have the same color.
     public void addDot(String name, double x, double y) {
         add(dots, name, x, y);
     }
@@ -68,14 +65,12 @@ public class SimpleDrawing {
         points.computeIfAbsent(name, _ -> new ArrayList<>()).add(new Point(x, y));
     }
 
-    /**
-     * Opens a window with the drawing. The program stops when you close the window.
-     */
+    /// Opens a window with the drawing. The program stops when you close the window.
     public void show() {
         SwingUtilities.invokeLater(() -> Windows.open(title, inside(), 800, 800));
     }
 
-    /** What the window shows: the drawing, as large as the window. */
+    /// What the window shows: the drawing, as large as the window.
     JComponent inside() {
         return new JPanel() {
             @Override
@@ -121,7 +116,7 @@ public class SimpleDrawing {
         return COLORS[names.indexOf(name) % COLORS.length];
     }
 
-    /** Makes everything as large as possible, with the same scale in both directions, and puts it in the middle. */
+    /// Makes everything as large as possible, with the same scale in both directions, and puts it in the middle.
     private Scale scale(int width, int height) {
         double left = Double.POSITIVE_INFINITY;
         double right = Double.NEGATIVE_INFINITY;
@@ -147,7 +142,7 @@ public class SimpleDrawing {
             return centerX + (point.x - middleX) * size;
         }
 
-        /** On a screen, y goes down. In a drawing, it goes up. */
+        /// On a screen, y goes down. In a drawing, it goes up.
         double y(Point point) {
             return centerY - (point.y - middleY) * size;
         }

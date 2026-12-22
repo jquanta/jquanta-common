@@ -5,9 +5,7 @@ import org.jxmapviewer.viewer.TileFactoryInfo;
 import java.util.List;
 import java.util.Locale;
 
-/**
- * Who makes the map. A map comes in square pictures, called tiles. Every zoom level has its own tiles.
- */
+/// Who makes the map. A map comes in square pictures, called tiles. Every zoom level has its own tiles.
 enum MapSource {
 
     MAPBOX_OUTDOORS(512, "https://api.mapbox.com/styles/v1/mapbox/outdoors-v12/tiles/512/%d/%d/%d@2x", List.of(
@@ -18,18 +16,18 @@ enum MapSource {
     OPENSTREETMAP(256, "https://tile.openstreetmap.org/%d/%d/%d.png", List.of(
             new Link("© OpenStreetMap contributors", "https://www.openstreetmap.org/copyright")));
 
-    /** Thanks to the makers of the map. */
+    /// Thanks to the makers of the map.
     record Link(String text, String address) {
 
-        /** Some addresses have room for the place that you are looking at. */
+        /// Some addresses have room for the place that you are looking at.
         String address(GeoPlace place, int level) {
             return String.format(Locale.ROOT, address, place.latitude(), place.longitude(), level);
         }
     }
 
-    /** At the closest zoom level, the whole world is this many pixels wide. It is the same for all sources. */
+    /// At the closest zoom level, the whole world is this many pixels wide. It is the same for all sources.
     static final int LARGEST_WORLD = 1 << 27;
-    /** The farthest zoom level. The whole world is 1024 pixels wide then. */
+    /// The farthest zoom level. The whole world is 1024 pixels wide then.
     static final int FARTHEST = 17;
 
     private final int tileSize;
@@ -46,7 +44,7 @@ enum MapSource {
         return links;
     }
 
-    /** The zoom level as the source counts it. JXMapViewer2 counts the other way: there, 0 is the closest. */
+    /// The zoom level as the source counts it. JXMapViewer2 counts the other way: there, 0 is the closest.
     int level(int zoom) {
         return Integer.numberOfTrailingZeros(LARGEST_WORLD / tileSize) - zoom;
     }

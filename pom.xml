@@ -126,6 +126,10 @@
                         <version>3.12.0</version>
                         <configuration>
                             <doclint>all,-missing</doclint>
+                            <!-- Links to the DJUnits types, such as Force, with short names -->
+                            <links>
+                                <link>https://javadoc.io/static/org.djunits/djunits/${djunits.version}/</link>
+                            </links>
                             <bottom>Free to use, change and share under the BSD 3-Clause license.</bottom>
                         </configuration>
                         <executions>
