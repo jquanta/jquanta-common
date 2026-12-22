@@ -1,0 +1,4 @@
+# An empty line is skipped, but the fourth line has a word instead of a number
+
+52.09, 5.12
+52.09, five

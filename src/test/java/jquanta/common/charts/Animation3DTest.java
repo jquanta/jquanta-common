@@ -303,6 +303,36 @@ public class Animation3DTest {
         assertTrue(red.getRed() > 2 * red.getGreen() && red.getRed() > 2 * red.getBlue(), "a line in your own color: " + red);
     }
 
+    @Test
+    public void testTheTimerMovesThePlayerOn() throws Exception {
+        animation.addPoint("a", seconds(0), km(0, 0, 0));
+        animation.addPoint("a", seconds(100), km(1, 0, 0));
+        Animation3D.Player player = animation.new Player();
+        player.play();
+        try {
+            SimpleAnimationTest.waitUntilItMoves(() -> player.seconds);
+        } finally {
+            player.timer.stop();
+        }
+    }
+
+    @Test
+    public void testNoMapOnADot() {
+        animation.addPoint("Earth", Duration.ZERO, km(0, 0, 0));
+        animation.addPoint("Moon", Duration.ZERO, km(384_400, 0, 0));
+        Point2D earth = pixel(0, 0, 0);
+        Color without = colorAt(earth, 0);
+        animation.setMap("Earth", Animation3D.earthMap());
+        assertEquals(without, colorAt(earth, 0), "without a radius, the Earth is too small for its map");
+    }
+
+    @Test
+    public void testOneBodyInOnePlace() {
+        animation.addPoint("a", Duration.ZERO, km(5, 5, 5));
+        assertEquals(new Point2D.Double(WIDTH / 2.0, HEIGHT / 2.0), pixel(5, 5, 5), "in the middle");
+        assertNotEquals(colorAt(new Point2D.Double(10, 10), 0), colorAt(pixel(5, 5, 5), 0));
+    }
+
     /** A player that doesn't really start before the test is over, so only the test moves it on. */
     private Animation3D.Player waitingPlayer() {
         Animation3D.Player player = animation.new Player();

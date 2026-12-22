@@ -2,10 +2,15 @@ package jquanta.common.maps;
 
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -35,6 +40,8 @@ public class TileStoreTest {
     private HttpServer server;
     private URL tile;
     private int status = 200;
+    private byte[] body = PICTURE;
+    private String keep = "max-age=43200,s-maxage=300";
     private final List<String> requests = new CopyOnWriteArrayList<>();
     private final List<TileStore.Answer> answers = new CopyOnWriteArrayList<>();
 
@@ -43,9 +50,11 @@ public class TileStoreTest {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/", exchange -> {
             requests.add(exchange.getRequestURI() + " " + exchange.getRequestHeaders().getFirst("User-Agent"));
-            exchange.getResponseHeaders().add("Cache-Control", "max-age=43200,s-maxage=300");
-            exchange.sendResponseHeaders(status, PICTURE.length);
-            exchange.getResponseBody().write(PICTURE);
+            if (keep != null) {
+                exchange.getResponseHeaders().add("Cache-Control", keep);
+            }
+            exchange.sendResponseHeaders(status, body.length);
+            exchange.getResponseBody().write(body);
             exchange.close();
         });
         server.start();
@@ -119,6 +128,114 @@ public class TileStoreTest {
         assertEquals(0x404040, TileStore.soften(0xFF000000));
         int red = TileStore.soften(0xFFFF0000);
         assertTrue((red >> 16) > (red & 0xFF) && (red & 0xFF) > 0x40);
+    }
+
+    @Test
+    public void testFileHasTheNameOfTheServerAndThePath() throws IOException {
+        store("").get(tile);
+        assertEquals(List.of(folder.resolve("localhost/tiles/3/4/2@2x")), files());
+    }
+
+    @Test
+    public void testOneDayIfTheServerDoesNotSay() throws IOException {
+        keep = null;
+        store("").get(tile);
+        Instant until = Files.getLastModifiedTime(files().getFirst()).toInstant();
+        assertEquals(24 * 60, Duration.between(Instant.now(), until).toMinutes(), 1);
+    }
+
+    @Test
+    public void testOnlyATokenCanBeRefused() {
+        for (int wrong : new int[] {401, 403}) {
+            status = wrong;
+            answers.clear();
+            assertThrows(IOException.class, () -> store("").get(tile));
+            assertEquals(List.of(TileStore.Answer.NOTHING), answers, "without a token, " + wrong + " is like no answer");
+            assertThrows(IOException.class, () -> store(TOKEN).get(tile));
+            assertEquals(List.of(TileStore.Answer.NOTHING, TileStore.Answer.REFUSED), answers);
+        }
+    }
+
+    @Test
+    public void testAnErrorOfTheServerIsNotARefusedToken() {
+        status = 500;
+        TileStore store = store(TOKEN);
+        assertThrows(IOException.class, () -> store.get(tile));
+        assertThrows(IOException.class, () -> store.get(tile));
+        assertEquals(2, requests.size(), "it tries again");
+        assertEquals(List.of(TileStore.Answer.NOTHING, TileStore.Answer.NOTHING), answers);
+    }
+
+    @Test
+    public void testStopsWhenTheProgramStops() {
+        Thread.currentThread().interrupt();
+        try {
+            assertThrows(IOException.class, () -> store("").get(tile));
+        } finally {
+            assertTrue(Thread.interrupted(), "the thread still knows that it has to stop");
+        }
+        assertEquals(List.of(), answers);
+    }
+
+    @Test
+    public void testSoftColorsOfAWholeTile() throws IOException {
+        BufferedImage picture = new BufferedImage(2, 1, BufferedImage.TYPE_INT_RGB);
+        picture.setRGB(0, 0, 0xC8452F);
+        picture.setRGB(1, 0, 0x1F5FA8);
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        ImageIO.write(picture, "png", png);
+        body = png.toByteArray();
+
+        TileStore store = new TileStore(folder, "", true, answers::add);
+        BufferedImage soft = ImageIO.read(store.get(tile));
+        assertEquals(TileStore.soften(0xC8452F), soft.getRGB(0, 0) & 0xFFFFFF);
+        assertEquals(TileStore.soften(0x1F5FA8), soft.getRGB(1, 0) & 0xFFFFFF);
+        assertArrayEquals(store.get(tile).readAllBytes(), Files.readAllBytes(files().getFirst()), "it keeps the soft tile");
+    }
+
+    @Test
+    public void testSoftColorsNeedAPicture() throws IOException {
+        TileStore store = new TileStore(folder, "", true, answers::add);
+        assertThrows(IOException.class, () -> store.get(tile));
+        assertEquals(List.of(), files());
+    }
+
+    @Test
+    public void testWorksWithoutRoomOnTheDisk() throws IOException {
+        // A file where the folder should be, so nothing can be kept
+        Path file = Files.writeString(folder.resolve("full"), "");
+        TileStore store = new TileStore(file, "", false, answers::add);
+        assertArrayEquals(PICTURE, store.get(tile).readAllBytes());
+        assertArrayEquals(PICTURE, store.get(tile).readAllBytes());
+        assertEquals(2, requests.size());
+        assertEquals(List.of(file), files());
+    }
+
+    @Test
+    public void testPutDoesNothing() throws IOException {
+        TileStore store = store("");
+        store.put(tile, new ByteArrayInputStream(PICTURE));
+        assertEquals(List.of(), files());
+        assertEquals(List.of(), requests);
+    }
+
+    @Test
+    public void testCleanWithoutAFolder() {
+        Path nothing = folder.resolve("nothing");
+        new TileStore(nothing, "", false, answers::add).clean();
+        assertFalse(Files.exists(nothing));
+    }
+
+    @Test
+    public void testCleanGoesOnIfAFolderCannotBeRead() throws IOException {
+        Path closed = Files.createDirectories(folder.resolve("closed"));
+        store("").get(tile);
+        Assumptions.assumeTrue(closed.toFile().setReadable(false) && !Files.isReadable(closed), "only if the folder can be closed");
+        try {
+            assertDoesNotThrow(() -> store("").clean());
+        } finally {
+            closed.toFile().setReadable(true);
+        }
     }
 
     private TileStore store(String token) {

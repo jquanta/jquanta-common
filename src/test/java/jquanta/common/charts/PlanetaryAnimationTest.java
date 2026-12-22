@@ -9,6 +9,7 @@ import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
 import java.time.LocalDate;
 import java.util.Arrays;
+import java.util.List;
 import javax.swing.*;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -341,6 +342,70 @@ public class PlanetaryAnimationTest {
         assertEquals(0, softTextBottomLeft());
         animation.squeezeDistances();
         assertTrue(softTextBottomLeft() > 20, "The distances are not real");
+    }
+
+    @Test
+    public void testTheTimerMovesThePlayerOn() throws Exception {
+        animation.addPoint("a", hours(0), km(0), km(0));
+        animation.addPoint("a", hours(40), km(1), km(0));
+        PlanetaryAnimation.Player player = animation.new Player();
+        player.play();
+        try {
+            SimpleAnimationTest.waitUntilItMoves(() -> player.seconds);
+        } finally {
+            player.timer.stop();
+        }
+    }
+
+    @Test
+    public void testRepeatingSomethingThatStandsStill() {
+        animation.addPoint("a", hours(0), km(0), km(0));
+        animation.repeat();
+        PlanetaryAnimation.Player player = waitingPlayer();
+        player.play();
+        player.next(player.start + 5_000_000_000L);
+        assertEquals(0, player.seconds);
+        assertTrue(player.timer.isRunning(), "it repeats");
+        player.timer.stop();
+    }
+
+    @Test
+    public void testTheDateIsInThePicture() {
+        throwAway();
+        int[] clock = pixels();
+        animation.setStartDate(LocalDate.of(2027, 12, 31));
+        assertFalse(Arrays.equals(clock, pixels()));
+    }
+
+    @Test
+    public void testANameGoesToTheLeftIfThereIsNoRoomOnTheRight() {
+        String name = "A name that is long";
+        BufferedImage image = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+        Point2D place = new Point2D.Double(WIDTH - 20, HEIGHT / 2.0);
+        PlanetaryAnimation.drawNames(image.createGraphics(), WIDTH, List.of(
+                new PlanetaryAnimation.Spot(name, Color.WHITE, place, PlanetaryAnimation.DOT_RADIUS)));
+        assertEquals(0, lightPixels(image, WIDTH - 20, WIDTH), "nothing on the right");
+        assertTrue(lightPixels(image, 0, WIDTH - 20) > 20, "the name is on the left");
+    }
+
+    @Test
+    public void testOneTimeTheDistanceToTheSun() {
+        double toTheSun = 149_597_870_700.0;
+        String one = PlanetaryAnimation.Distance.EARTH_TO_SUN.text(toTheSun);
+        String two = PlanetaryAnimation.Distance.EARTH_TO_SUN.text(2 * toTheSun);
+        assertTrue(two.startsWith("2 "), two);
+        assertFalse(Character.isDigit(one.charAt(0)), "not with the number 1: " + one);
+    }
+
+    /** How many pixels between these columns are light, such as the letters of a name. */
+    private static long lightPixels(BufferedImage image, int from, int to) {
+        long light = 0;
+        for (int x = from; x < to; x++) {
+            for (int y = 0; y < image.getHeight(); y++) {
+                light += (image.getRGB(x, y) & 0xFF) > 100 ? 1 : 0;
+            }
+        }
+        return light;
     }
 
     /** How many pixels in the bottom left corner have the color of the soft text, where the squeezed note is. */

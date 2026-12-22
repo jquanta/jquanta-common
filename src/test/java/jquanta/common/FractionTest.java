@@ -39,6 +39,7 @@ public class FractionTest {
         assertEquals(new Fraction(1, 1L << 59), small.plus(small));
         assertThrows(ArithmeticException.class, () -> small.times(small));
         assertThrows(ArithmeticException.class, () -> new Fraction(Long.MIN_VALUE, -1));
+        assertThrows(ArithmeticException.class, () -> new Fraction(1, Long.MIN_VALUE));
         assertThrows(ArithmeticException.class, () -> small.plus(new Fraction(1, 3_000_000_001L)));
     }
 

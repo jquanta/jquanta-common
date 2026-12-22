@@ -28,6 +28,8 @@ public class GeoCorridorTest {
         assertThrows(IllegalArgumentException.class, () -> new GeoPlace(91, 0));
         assertThrows(IllegalArgumentException.class, () -> new GeoPlace(0, 181));
         assertThrows(IllegalArgumentException.class, () -> new GeoPlace(Double.NaN, 0));
+        assertThrows(IllegalArgumentException.class, () -> new GeoPlace(0, -181));
+        assertThrows(IllegalArgumentException.class, () -> new GeoPlace(0, Double.NaN));
     }
 
     @Test
@@ -44,6 +46,8 @@ public class GeoCorridorTest {
         assertTrue(message.startsWith("Line 3 of /routes/wrong.csv is not a place: \"52,09; 5,12\""), message);
         message = assertThrows(IllegalArgumentException.class, () -> GeoCorridor.fromResource("/routes/nothing.csv")).getMessage();
         assertTrue(message.contains("src/main/resources/routes/nothing.csv"), message);
+        message = assertThrows(IllegalArgumentException.class, () -> GeoCorridor.fromResource("/routes/not-a-number.csv")).getMessage();
+        assertTrue(message.startsWith("Line 4 of /routes/not-a-number.csv is not a place: \"52.09, five\""), message);
     }
 
     @Test
@@ -60,6 +64,15 @@ public class GeoCorridorTest {
         assertEquals(0, north.distanceFrom(new GeoPlace(60, 10)).si(), 1e-6);
         // Past the end, the last place is the nearest one
         assertEquals(1112, north.distanceFrom(new GeoPlace(60.11, 10)).si(), 1);
+    }
+
+    @Test
+    public void testRouteThatStandsStillForAWhile() {
+        GeoPlace start = new GeoPlace(0, 10);
+        GeoCorridor waits = GeoCorridor.of(start, start, new GeoPlace(0, 10.01));
+        assertEquals(1112, waits.length().si(), 1);
+        assertEquals(1112, waits.distanceFrom(new GeoPlace(0.01, 10)).si(), 1);
+        assertEquals(1112, waits.distanceFrom(new GeoPlace(0, 9.99)).si(), 1);
     }
 
     @Test

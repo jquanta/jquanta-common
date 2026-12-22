@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import java.awt.*;
 import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
+import java.util.function.DoubleSupplier;
 import javax.swing.*;
 
 public class SimpleAnimationTest {
@@ -118,6 +119,21 @@ public class SimpleAnimationTest {
     }
 
     @Test
+    public void testThePaceIsInThePicture() {
+        animation.addPoint("a", seconds(0), meters(100));
+        animation.addPoint("a", seconds(30), meters(0));
+        BufferedImage normal = picture();
+        animation.setPace(2);
+        BufferedImage fast = picture();
+        animation.setPace(0.5);
+        BufferedImage slow = picture();
+
+        Assertions.assertFalse(sameImage(normal, fast));
+        Assertions.assertFalse(sameImage(normal, slow));
+        Assertions.assertFalse(sameImage(fast, slow));
+    }
+
+    @Test
     public void testNiceSteps() {
         Assertions.assertEquals(0.5, SimpleAnimation.niceStep(6.6, 15), 1e-9);
         Assertions.assertEquals(5, SimpleAnimation.niceStep(34.8, 8), 1e-9);
@@ -189,6 +205,36 @@ public class SimpleAnimationTest {
         BufferedImage expected = new BufferedImage(600, 400, BufferedImage.TYPE_INT_RGB);
         animation.draw(expected.createGraphics(), 600, 400, 3);
         Assertions.assertTrue(sameImage(expected, painted(player, 600, 400)));
+    }
+
+    @Test
+    public void testTheTimerMovesThePlayerOn() throws Exception {
+        animation.addPoint("a", seconds(0), meters(10));
+        animation.addPoint("a", seconds(10), meters(0));
+        SimpleAnimation.Player player = animation.new Player();
+        player.play();
+        try {
+            waitUntilItMoves(() -> player.seconds);
+        } finally {
+            player.timer.stop();
+        }
+    }
+
+    /** The timer of a player moves it on, on the Swing thread. That takes only a moment. */
+    static void waitUntilItMoves(DoubleSupplier seconds) throws Exception {
+        long tooLate = System.currentTimeMillis() + 10_000;
+        double[] now = new double[1];
+        do {
+            Thread.sleep(5);
+            SwingUtilities.invokeAndWait(() -> now[0] = seconds.getAsDouble());
+        } while (now[0] == 0 && System.currentTimeMillis() < tooLate);
+        Assertions.assertTrue(now[0] > 0, "the timer moved it on");
+    }
+
+    private BufferedImage picture() {
+        BufferedImage image = new BufferedImage(600, 400, BufferedImage.TYPE_INT_RGB);
+        animation.draw(image.createGraphics(), 600, 400, 3);
+        return image;
     }
 
     /** A player that doesn't really start before the test is over, so only the test moves it on. */
