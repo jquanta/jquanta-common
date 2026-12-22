@@ -15,6 +15,8 @@ Not released yet.
 
 ### Fixed
 
+- `SimpleChart`: a chart that was shown before its first point had no names on its axes. Now the first point brings them.
+- `SimpleChart`: the open chart drew itself again 4 times for every update of a line. Now only when the color or the dot of a line really changes.
 - `Probability.toString()` wrote 33,3% on a computer in Dutch or German, and 33.3% in English. Now it always writes 33.3%.
 
 ### Tests

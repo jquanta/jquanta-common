@@ -257,6 +257,44 @@ public class SimpleChartTest {
         Assertions.assertEquals(2, plot.getDataset().getXValue(0, 1), 0.001);
     }
 
+    @Test
+    public void testTheFirstPointGivesTheAxesTheirLabels() throws Exception {
+        SimpleChart chart = new SimpleChart("test");
+        chart.setYAxis("Height", Length.Unit.km);
+        XYPlot plot = chart.createChart().getXYPlot();
+        chart.addPoint("a", ONE_SECOND, new Length(1, Length.Unit.km));
+        waitForTheOpenChart(chart);
+
+        Assertions.assertEquals("Duration (s)", plot.getDomainAxis().getLabel());
+        Assertions.assertEquals("Height (km)", plot.getRangeAxis().getLabel());
+        Assertions.assertEquals(1, plot.getDataset().getItemCount(0), "the point once");
+    }
+
+    @Test
+    public void testTheLinesGetTheirStyleOnlyWhenItChanges() throws Exception {
+        SimpleChart chart = new SimpleChart("test");
+        chart.addPoint("a", 0, 0);
+        chart.addPoint("a", 1, 1);
+        XYPlot plot = chart.createChart().getXYPlot();
+        int[] restyles = {0};
+        plot.getRenderer().addChangeListener(change -> restyles[0]++);
+
+        for (int i = 2; i < 12; i++) {
+            chart.addPoint("a", i, i);
+            waitForTheOpenChart(chart);
+        }
+        Assertions.assertEquals(0, restyles[0], "line a already has its style");
+
+        chart.addPoint("b", 0, 5);
+        waitForTheOpenChart(chart);
+        chart.addPoint("b", 1, 6);
+        waitForTheOpenChart(chart);
+        XYLineAndShapeRenderer renderer = (XYLineAndShapeRenderer) plot.getRenderer();
+        Assertions.assertEquals(SimpleChart.COLORS[1], renderer.getSeriesPaint(1));
+        Assertions.assertFalse(renderer.getItemShapeVisible(1, 0), "two points make a line, not dots");
+        Assertions.assertEquals(2, restyles[0], "once as a dot, once as a line");
+    }
+
     /** The open chart changes on the Swing thread, about 30 times a second. This gives it all changes so far now. */
     private static void waitForTheOpenChart(SimpleChart chart) throws Exception {
         SwingUtilities.invokeAndWait(chart::updateTheOpenChart);
