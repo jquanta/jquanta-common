@@ -1,12 +1,14 @@
 # What changed
 
-Every version of JQuanta Common, newest first. The version on top, with "Not released yet", is the one that is being made: add a line there for every change that you notice when you use it.
+Every version of JQuanta Common, newest first. The version on top, with "Not released yet", is the one that is being made: add a line there for every change that you notice when you use it. Start a version with one sentence that sums it up: the page Development shows it on the line of that version.
 
 ## 0.4.0
 
 Not released yet.
 
 ## 0.3.0 (22 December 2026)
+
+A complete Javadoc, temperatures in the charts, and many fixes.
 
 ### Added
 
@@ -49,6 +51,8 @@ Not released yet.
 - A test that fails when a public part has no comment, so that the Javadoc stays complete.
 
 ## 0.2.0 (22 December 2026)
+
+Fractions, chances and maps of the real world, and charts that stay live.
 
 ### Added
 
