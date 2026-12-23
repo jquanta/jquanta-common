@@ -29,6 +29,7 @@
     <scm>
         <url>https://github.com/jquanta/jquanta-common</url>
         <connection>scm:git:https://github.com/jquanta/jquanta-common.git</connection>
+        <developerConnection>scm:git:https://github.com/jquanta/jquanta-common.git</developerConnection>
     </scm>
 
     <properties>
