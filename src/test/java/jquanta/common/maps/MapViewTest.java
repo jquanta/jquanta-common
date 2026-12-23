@@ -8,6 +8,7 @@ import java.awt.Graphics2D;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -166,6 +167,45 @@ public class MapViewTest {
         assertTrue(north.getY() > 0 && south.getY() < HEIGHT, north + " " + south);
         // One step closer, it would not fit any more
         assertTrue(south.getY() - north.getY() > (HEIGHT - 120) / 2.0, north + " " + south);
+    }
+
+    @Test
+    public void testBoundsAcrossTheDateLine() {
+        // A route from Vancouver to Tokyo goes west past x = 0. Tokyo itself is at x = 0.89, one world further.
+        Rectangle2D flight = new Rectangle2D.Double(-0.11, 0.30, 0.27, 0.10);
+        Rectangle2D vancouver = new Rectangle2D.Double(0.16, 0.35, 0, 0);
+        Rectangle2D tokyo = new Rectangle2D.Double(0.89, 0.40, 0, 0);
+        assertBounds(-0.11, 0.30, 0.27, 0.10, List.of(flight, vancouver, tokyo));
+        assertBounds(0.89, 0.30, 0.27, 0.10, List.of(tokyo, vancouver, flight));
+        // Only the places: the short way, over the Pacific Ocean
+        assertBounds(0.89, 0.35, 0.27, 0.05, List.of(tokyo, vancouver));
+        assertBounds(-0.11, 0.35, 0.27, 0.05, List.of(vancouver, tokyo));
+    }
+
+    @Test
+    public void testBoundsAwayFromTheDateLineAreThePlainUnion() {
+        Rectangle2D netherlands = new Rectangle2D.Double(0.512, 0.33, 0.004, 0.003);
+        Rectangle2D utrecht = new Rectangle2D.Double(0.514, 0.335, 0, 0);
+        Rectangle2D newYork = new Rectangle2D.Double(0.294, 0.37, 0, 0);
+        // A route from Tokyo to Vancouver goes east past x = 1, and alone it stays there
+        Rectangle2D flight = new Rectangle2D.Double(0.89, 0.30, 0.27, 0.10);
+        for (List<Rectangle2D> rectangles : List.of(List.of(netherlands), List.of(netherlands, utrecht),
+                List.of(utrecht, netherlands, newYork), List.of(flight))) {
+            assertEquals(rectangles.stream().reduce(Rectangle2D::createUnion).orElseThrow(), MapView.bounds(rectangles));
+        }
+        // Exactly half the world: both ways are as wide, and nothing moves
+        Rectangle2D west = new Rectangle2D.Double(0.25, 0.5, 0, 0);
+        Rectangle2D east = new Rectangle2D.Double(0.75, 0.5, 0, 0);
+        assertEquals(new Rectangle2D.Double(0.25, 0.5, 0.5, 0), MapView.bounds(List.of(west, east)));
+        assertEquals(new Rectangle2D.Double(0, 0.1, 1, 0.8), MapView.bounds(List.of()), "nothing: the whole world");
+    }
+
+    private static void assertBounds(double x, double y, double width, double height, List<Rectangle2D> rectangles) {
+        Rectangle2D bounds = MapView.bounds(rectangles);
+        assertEquals(x, bounds.getX(), 1e-9, bounds.toString());
+        assertEquals(y, bounds.getY(), 1e-9, bounds.toString());
+        assertEquals(width, bounds.getWidth(), 1e-9, bounds.toString());
+        assertEquals(height, bounds.getHeight(), 1e-9, bounds.toString());
     }
 
     /** The level of OpenStreetMap that shows the whole world. */

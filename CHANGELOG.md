@@ -6,6 +6,10 @@ Every version of JQuanta Common, newest first. The version on top, with "Not rel
 
 Not released yet.
 
+### Fixed
+
+- `SimpleMap`: a map with places or routes on both sides of the line between 180 and -180 degrees, such as Vancouver and Tokyo, started with the whole world, and Tokyo was not visible. Now it starts where everything fits, over the Pacific Ocean.
+
 ## 0.3.0 (22 December 2026)
 
 A complete Javadoc, temperatures in the charts, and many fixes.
