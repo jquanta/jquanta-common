@@ -2,6 +2,10 @@
 
 Every version of JQuanta Common, newest first. The version on top, with "Not released yet", is the one that is being made: add a line there for every change that you notice when you use it.
 
+## 0.4.0
+
+Not released yet.
+
 ## 0.3.0 (22 December 2026)
 
 ### Added
