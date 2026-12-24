@@ -28,6 +28,7 @@ Six new animations: grids, waves, particles, histograms, vector fields and movin
 
 ### Changed
 
+- In a `SimpleAnimation`, a flight that is higher than it is wide is in the middle of the window now, and no longer at the left. A ball that stands still has no marks.
 - A `SimpleChart` window has the buttons +, - and Reset below the chart now, and zooms with the wheel of your mouse and the keys too. Dragging a box over it still zooms in. With `noZoom()`, you always see the whole chart.
 
 ## 0.3.1 (24 December 2026)

@@ -47,6 +47,10 @@ public final class SimpleAnimation {
     private static final int MOST_MARKS = 15;
     private static final int MOST_LINES = 8;
     private static final int PIXELS_PER_LINE = 25;
+    /// A distance at the edge counts, also when the computer rounds it to just outside the edge.
+    private static final double ROUNDING = 1e-6;
+    /// Room for a distance below the ground, so that they do not overlap.
+    private static final int PIXELS_PER_DISTANCE = 70;
     private static final int MILLISECONDS_PER_PICTURE = 16;
     private static final Color GROUND = new Color(0x5E9C5A);
     /// Below the stars, the ground is grey: there is no grass on the Moon.
@@ -296,6 +300,12 @@ public final class SimpleAnimation {
         return before.position();
     }
 
+    /// Something that stands still, such as a tower, needs no marks and leaves no trail.
+    private boolean moves(String ballName) {
+        List<Snapshot> snapshots = balls.get(ballName);
+        return snapshots.stream().anyMatch(snapshot -> !snapshot.position().equals(snapshots.getFirst().position()));
+    }
+
     /// Draws one moment of the animation.
     void draw(Graphics2D g, int width, int height, double seconds) {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -331,14 +341,17 @@ public final class SimpleAnimation {
         int number = 0;
         for (String name : balls.keySet()) {
             Color color = ballColor(number);
+            boolean moves = moves(name);
             g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), 120));
             g.setStroke(new BasicStroke(1.5f));
-            g.draw(trail(view, number, name, seconds));
+            if (moves) {
+                g.draw(trail(view, number, name, seconds));
+            }
 
             g.setColor(color);
             g.setStroke(new BasicStroke(2));
             double last = Math.min(seconds, balls.get(name).getLast().seconds);
-            for (int i = 0; markStep > 0 && i * markStep <= last; i++) {
+            for (int i = 0; markStep > 0 && moves && i * markStep <= last; i++) {
                 g.draw(circle(view.pixel(number, positionAt(name, i * markStep)), MARK_RADIUS));
             }
             Point2D now = view.pixel(number, positionAt(name, seconds));
@@ -484,12 +497,13 @@ public final class SimpleAnimation {
             String label = length(i * step, step);
             write(g, label, MARGIN - 8 - g.getFontMetrics().stringWidth(label), (float) y + 5);
         }
-        double left = zoomed ? view.metersAtX(MARGIN) : view.left;
-        double right = zoomed ? view.metersAtX(view.width - MARGIN) : view.right;
-        step = view.right > view.left ? niceStep(right - left, MOST_LINES) : 0;
+        double left = view.metersAtX(MARGIN);
+        double right = view.metersAtX(view.width - MARGIN);
+        int distances = Math.clamp((view.width - 2 * MARGIN) / PIXELS_PER_DISTANCE, 1, MOST_LINES);
+        step = view.right > view.left ? niceStep(right - left, distances) : 0;
         // If everything goes straight up, there is no distance to show
         if (sideways && step > 0) {
-            for (long i = Math.round(Math.ceil(left / step)); i * step <= right; i++) {
+            for (long i = Math.round(Math.ceil(left / step - ROUNDING)); i <= right / step + ROUNDING; i++) {
                 String label = length(i * step, step);
                 write(g, label, (float) view.x(i * step) - g.getFontMetrics().stringWidth(label) / 2f,
                         view.height - MARGIN + 24);
@@ -538,7 +552,8 @@ public final class SimpleAnimation {
         }
     }
 
-    /// Translates meters to places on the screen. The ground is always visible, and a meter is as long sideways as up.
+    /// Translates meters to places on the screen. The ground is always visible, and a meter is as long sideways as up. A
+    /// flight that is higher than wide is in the middle.
     class View {
 
         private final int width;
@@ -548,6 +563,8 @@ public final class SimpleAnimation {
         private double bottom = 0;
         private double top = 0;
         private final double pixelsPerMeter;
+        /// The pixel of the point that is most to the left, without zooming.
+        private final double start;
 
         View(int width, int height) {
             this.width = width;
@@ -565,10 +582,11 @@ public final class SimpleAnimation {
             }
             double vertical = (height - 2 * MARGIN) / (top - bottom);
             pixelsPerMeter = right > left ? Math.min(vertical, (width - 2 * MARGIN) / (right - left)) : vertical;
+            start = (width - (right - left) * pixelsPerMeter) / 2;
         }
 
         double x(double distance) {
-            return panZoom.x(MARGIN + (distance - left) * pixelsPerMeter);
+            return panZoom.x(start + (distance - left) * pixelsPerMeter);
         }
 
         double y(double meters) {
@@ -577,7 +595,7 @@ public final class SimpleAnimation {
 
         /// The other way around: the distance at this pixel.
         double metersAtX(double x) {
-            return left + (panZoom.unzoomedX(x) - MARGIN) / pixelsPerMeter;
+            return left + (panZoom.unzoomedX(x) - start) / pixelsPerMeter;
         }
 
         /// The height at this pixel.

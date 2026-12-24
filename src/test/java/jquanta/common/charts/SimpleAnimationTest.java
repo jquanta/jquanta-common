@@ -48,6 +48,52 @@ public class SimpleAnimationTest {
     }
 
     @Test
+    public void testAFlightThatIsHigherThanWideIsInTheMiddle() {
+        animation.addPoint("a", seconds(0), meters(-10), meters(1000));
+        animation.addPoint("a", seconds(1), meters(10), meters(0));
+
+        SimpleAnimation.View high = animation.new View(1000, 700);
+        Assertions.assertEquals(500, high.x(0), 1e-9);
+        Assertions.assertEquals(7, high.metersAtX(high.x(7)), 1e-9);
+
+        // This one fills the window from the left to the right
+        animation.addPoint("b", seconds(0), meters(5000), meters(0));
+        SimpleAnimation.View wide = animation.new View(1000, 700);
+        Assertions.assertEquals(1000, wide.x(-10) + wide.x(5000), 1e-9);
+        Assertions.assertTrue(wide.x(-10) < 100, "at the left: " + wide.x(-10));
+    }
+
+    @Test
+    public void testNoMarksForSomethingThatStandsStill() {
+        animation.addPoint("tower", seconds(0), meters(0), meters(50));
+        animation.addPoint("tower", seconds(10), meters(0), meters(50));
+        animation.addPoint("ball", seconds(0), meters(100), meters(100));
+        animation.addPoint("ball", seconds(10), meters(100), meters(0));
+        animation.setPicture("tower", seconds(0), new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), meters(1));
+
+        BufferedImage image = new BufferedImage(1000, 700, BufferedImage.TYPE_INT_RGB);
+        animation.draw(image.createGraphics(), 1000, 700, 10);
+        SimpleAnimation.View view = animation.new View(1000, 700);
+        Point2D tower = view.pixel(0, animation.positionAt("tower", 0));
+        Point2D ball = view.pixel(1, animation.positionAt("ball", 4));
+        Assertions.assertFalse(colorful(image, tower), "the see-through tower has no mark around it");
+        Assertions.assertTrue(colorful(image, ball), "the ball has a mark every second");
+    }
+
+    /// Is there anything near this place that is not white or grey?
+    private static boolean colorful(BufferedImage image, Point2D middle) {
+        for (int x = (int) middle.getX() - 8; x <= middle.getX() + 8; x++) {
+            for (int y = (int) middle.getY() - 8; y <= middle.getY() + 8; y++) {
+                Color color = new Color(image.getRGB(x, y));
+                if (Math.abs(color.getRed() - color.getBlue()) > 30 || Math.abs(color.getRed() - color.getGreen()) > 30) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    @Test
     public void testBallsThatOnlyFallAreNextToEachOther() {
         animation.addPoint("a", seconds(0), meters(10));
         animation.addPoint("b", seconds(0), meters(10));
