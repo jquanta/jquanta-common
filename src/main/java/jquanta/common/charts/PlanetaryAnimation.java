@@ -33,7 +33,7 @@ import javax.swing.*;
 /// ```
 ///
 /// There is no ground and no up or down here. The clock and the scale choose their own units, from meters to the distance between
-/// the Earth and the Sun.
+/// the Earth and the Sun. With [#allowZoom()], you can zoom in on the inner planets, or on a moon.
 public final class PlanetaryAnimation {
 
     static final Color SPACE = new Color(0x0B0E1A);
@@ -67,6 +67,9 @@ public final class PlanetaryAnimation {
     private boolean repeating;
     private LocalDate startDate;
     private Camera camera;
+    private boolean zoomable;
+    /// How far you zoomed in and moved the picture, on top of the camera.
+    final PanZoom panZoom = new PanZoom();
 
     /// A new, empty animation. Nothing is shown until you call [#show()].
     ///
@@ -178,6 +181,17 @@ public final class PlanetaryAnimation {
         camera = null;
     }
 
+    /// Lets you zoom in and out with the scroll wheel, toward the mouse, and move the picture if you drag it. The keys +, - and
+    /// 0, the arrow keys and the buttons below the picture do the same.
+    ///
+    /// The animation still chooses what you see, as without this, also with [#followBodies()]. Your zoom comes on top of
+    /// that, and Reset goes back to it. The scale in the corner shows the real distance, also after you zoom. If the
+    /// distances are squeezed, it still says that they are not real.
+    public void allowZoom() {
+        notShownYet();
+        zoomable = true;
+    }
+
     private void notShownYet() {
         if (shown) {
             throw new IllegalStateException("This animation is shown already, so it can't change anymore. "
@@ -208,6 +222,10 @@ public final class PlanetaryAnimation {
         JPanel buttons = new JPanel();
         buttons.setBackground(SPACE);
         buttons.add(again);
+        if (zoomable) {
+            panZoom.listenTo(player);
+            PanZoom.buttons(player, panZoom).forEach(buttons::add);
+        }
 
         JPanel inside = new JPanel(new BorderLayout());
         inside.add(player);
@@ -640,6 +658,9 @@ public final class PlanetaryAnimation {
         private final double middleX;
         private final double middleY;
         private final double pixelsPerMeter;
+        /// Where the middle of the camera is on the screen. Without zooming, it is the middle of the window.
+        private final double originX;
+        private final double originY;
 
         View(int width, int height, double seconds) {
             if (camera == null) {
@@ -653,15 +674,18 @@ public final class PlanetaryAnimation {
             double halfHeight = camera.at(camera.halfHeight, seconds);
             // Some space around it, and one meter if everything is in the same place
             double metersPerPixel = 1.3 * Math.max(2 * halfWidth / width, 2 * halfHeight / height);
-            pixelsPerMeter = metersPerPixel > 0 ? 1 / metersPerPixel : height;
+            // Zooming makes the meters longer, and not the picture larger, so everything stays sharp
+            pixelsPerMeter = (metersPerPixel > 0 ? 1 / metersPerPixel : height) * panZoom.zoom();
+            originX = panZoom.x(width / 2.0);
+            originY = panZoom.y(height / 2.0);
         }
 
         double x(double meters) {
-            return width / 2.0 + (meters - middleX) * pixelsPerMeter;
+            return originX + (meters - middleX) * pixelsPerMeter;
         }
 
         double y(double meters) {
-            return height / 2.0 - (meters - middleY) * pixelsPerMeter;
+            return originY - (meters - middleY) * pixelsPerMeter;
         }
 
         Point2D pixel(Point2D position) {
@@ -674,19 +698,19 @@ public final class PlanetaryAnimation {
         }
 
         private double left() {
-            return middleX - width / 2.0 / pixelsPerMeter;
+            return middleX - originX / pixelsPerMeter;
         }
 
         private double right() {
-            return middleX + width / 2.0 / pixelsPerMeter;
+            return middleX + (width - originX) / pixelsPerMeter;
         }
 
         private double bottom() {
-            return middleY - height / 2.0 / pixelsPerMeter;
+            return middleY - (height - originY) / pixelsPerMeter;
         }
 
         private double top() {
-            return middleY + height / 2.0 / pixelsPerMeter;
+            return middleY + originY / pixelsPerMeter;
         }
     }
 

@@ -4,10 +4,18 @@ import org.djunits.quantity.*;
 import org.jfree.chart.ChartPanel;
 import org.jfree.chart.plot.XYPlot;
 import org.jfree.chart.renderer.xy.XYLineAndShapeRenderer;
+import org.jfree.data.Range;
 import org.jfree.data.xy.XYDataset;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
+import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
+import java.util.Arrays;
+import java.util.List;
+import javax.swing.JButton;
+import javax.swing.JPanel;
+import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 
 public class SimpleChartTest {
@@ -441,6 +449,69 @@ public class SimpleChartTest {
                 () -> chart.addPoint("a", new Time(Duration.ZERO, Time.Reference.GPS), Dimensionless.ONE));
         Assertions.assertEquals("The x-axis of this chart counts from UNIX, but 0 s counts from GPS, and one can't be turned "
                 + "into the other. Use Time.Reference.UNIX for all points.", other.getMessage());
+    }
+
+    @Test
+    public void testNoZoomUnlessYouAllowIt() {
+        SimpleChart chart = new SimpleChart("test");
+        chart.addPoint("a", 0, 1);
+        ChartPanel inside = Assertions.assertInstanceOf(ChartPanel.class, chart.inside());
+
+        Assertions.assertFalse(inside.isDomainZoomable());
+        Assertions.assertFalse(inside.isRangeZoomable());
+        Assertions.assertFalse(inside.isMouseWheelEnabled());
+        Assertions.assertFalse(inside.getChart().getXYPlot().isDomainPannable());
+    }
+
+    @Test
+    public void testZoomAndMove() {
+        SimpleChart chart = new SimpleChart("test");
+        for (int x = 0; x <= 100; x++) {
+            chart.addPoint("a", x, x * x);
+        }
+        chart.allowZoom();
+        JPanel inside = Assertions.assertInstanceOf(JPanel.class, chart.inside());
+        ChartPanel panel = Assertions.assertInstanceOf(ChartPanel.class, inside.getComponent(0));
+        JPanel buttons = (JPanel) inside.getComponent(1);
+        XYPlot plot = panel.getChart().getXYPlot();
+
+        Assertions.assertTrue(panel.isDomainZoomable());
+        Assertions.assertTrue(panel.isRangeZoomable());
+        Assertions.assertTrue(panel.isMouseWheelEnabled());
+        Assertions.assertTrue(plot.isDomainPannable());
+        Assertions.assertTrue(plot.isRangePannable());
+        Assertions.assertEquals(List.of("+", "\u2212", "Reset"),
+                Arrays.stream(buttons.getComponents()).map(button -> ((JButton) button).getText()).toList());
+
+        // JFreeChart only knows where the data is after it drew the chart
+        SimpleAnimationTest.painted(panel, 800, 600);
+        Range whole = plot.getDomainAxis().getRange();
+        ((JButton) buttons.getComponent(0)).doClick(0);
+        Range zoomed = plot.getDomainAxis().getRange();
+        Assertions.assertEquals(whole.getLength() / PanZoom.ZOOM_PER_KEY, zoomed.getLength(), 1e-6 * whole.getLength());
+        Assertions.assertTrue(plot.getRangeAxis().getRange().getLength() < 100 * 100, "also the y-axis");
+
+        PanZoomTest.press(panel, KeyStroke.getKeyStroke("LEFT"));
+        Assertions.assertTrue(plot.getDomainAxis().getLowerBound() < zoomed.getLowerBound(), "the left arrow looks to the left");
+        Assertions.assertEquals(zoomed.getLength(), plot.getDomainAxis().getRange().getLength(), 1e-6 * whole.getLength());
+
+        ((JButton) buttons.getComponent(2)).doClick(0);
+        Assertions.assertEquals(whole, plot.getDomainAxis().getRange(), "Reset shows the whole chart again");
+
+        // What is under the point stays there, such as where a line crosses a limit
+        Rectangle2D area = panel.getScreenDataArea();
+        double x = plot.getDomainAxis().valueToJava2D(25, area, plot.getDomainAxisEdge());
+        double y = plot.getRangeAxis().valueToJava2D(2000, area, plot.getRangeAxisEdge());
+        SimpleChart.zoomTarget(panel).zoom(PanZoom.ZOOM_PER_KEY, new Point2D.Double(x, y));
+        Assertions.assertTrue(plot.getDomainAxis().getRange().getLength() < whole.getLength());
+        Assertions.assertEquals(25, plot.getDomainAxis().java2DToValue(x, area, plot.getDomainAxisEdge()),
+                onePixel(whole, area.getWidth()));
+        Assertions.assertEquals(2000, plot.getRangeAxis().java2DToValue(y, area, plot.getRangeAxisEdge()),
+                onePixel(plot.getRangeAxis().getRange(), area.getHeight()), "JFreeChart rounds to a whole pixel");
+    }
+
+    private static double onePixel(Range range, double pixels) {
+        return range.getLength() / pixels;
     }
 
     /** The open chart changes on the Swing thread, about 30 times a second. This gives it all changes so far now. */

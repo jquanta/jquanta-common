@@ -22,6 +22,7 @@ import javax.swing.*;
 /// Every name has its own color. Larger numbers for y are higher, and the drawing always fits in the window.
 ///
 /// It works like SimpleChart, but without axes. And one step up is as long as one step to the right, so a circle stays round.
+/// With [#allowZoom()], you can look closer at the details.
 public final class SimpleDrawing {
 
     static final Color[] COLORS = {
@@ -39,6 +40,9 @@ public final class SimpleDrawing {
     private final Map<String, List<Point>> lines = new LinkedHashMap<>();
     private final Map<String, List<Point>> dots = new LinkedHashMap<>();
     private final List<String> names = new ArrayList<>();
+    private boolean zoomable;
+    /// How far you zoomed in and moved the drawing.
+    final PanZoom panZoom = new PanZoom();
 
     /// A new, empty drawing. Nothing is shown until you call [#show()].
     ///
@@ -69,6 +73,14 @@ public final class SimpleDrawing {
         points.computeIfAbsent(name, _ -> new ArrayList<>()).add(new Point(x, y));
     }
 
+    /// Lets you zoom in and out with the scroll wheel, toward the mouse, and move the drawing if you drag it. The keys +, - and
+    /// 0, the arrow keys and the buttons below the drawing do the same. Without this, the whole drawing always fits in the
+    /// window.
+    public void allowZoom() {
+        notShownYet();
+        zoomable = true;
+    }
+
     private void notShownYet() {
         if (shown) {
             throw new IllegalStateException("This drawing is shown already, so it can't change anymore. "
@@ -85,15 +97,25 @@ public final class SimpleDrawing {
         SwingUtilities.invokeLater(() -> Windows.open(title, inside(), 800, 800));
     }
 
-    /// What the window shows: the drawing, as large as the window.
+    /// What the window shows: the drawing, as large as the window. If you may zoom, the buttons for it are below it.
     JComponent inside() {
-        return new JPanel() {
+        JPanel picture = new JPanel() {
             @Override
             protected void paintComponent(Graphics graphics) {
                 // Not just createImage: a JPanel has its own createImage, which makes an empty picture
                 graphics.drawImage(SimpleDrawing.this.createImage(getWidth(), getHeight()), 0, 0, null);
             }
         };
+        if (!zoomable) {
+            return picture;
+        }
+        panZoom.listenTo(picture);
+        JPanel buttons = new JPanel();
+        PanZoom.buttons(picture, panZoom).forEach(buttons::add);
+        JPanel inside = new JPanel(new BorderLayout());
+        inside.add(picture);
+        inside.add(buttons, BorderLayout.SOUTH);
+        return inside;
     }
 
     BufferedImage createImage(int width, int height) {
@@ -148,18 +170,19 @@ public final class SimpleDrawing {
             }
         }
         double size = Math.min((width - 2 * MARGIN) / (right - left), (height - 2 * MARGIN) / (top - bottom));
-        return new Scale(Double.isFinite(size) ? size : 1, (left + right) / 2, (bottom + top) / 2, width / 2.0, height / 2.0);
+        return new Scale(Double.isFinite(size) ? size : 1, (left + right) / 2, (bottom + top) / 2, width / 2.0, height / 2.0,
+                panZoom);
     }
 
-    private record Scale(double size, double middleX, double middleY, double centerX, double centerY) {
+    private record Scale(double size, double middleX, double middleY, double centerX, double centerY, PanZoom panZoom) {
 
         double x(Point point) {
-            return centerX + (point.x - middleX) * size;
+            return panZoom.x(centerX + (point.x - middleX) * size);
         }
 
         /// On a screen, y goes down. In a drawing, it goes up.
         double y(Point point) {
-            return centerY - (point.y - middleY) * size;
+            return panZoom.y(centerY - (point.y - middleY) * size);
         }
     }
 }

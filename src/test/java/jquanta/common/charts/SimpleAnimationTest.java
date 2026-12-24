@@ -219,6 +219,76 @@ public class SimpleAnimationTest {
     }
 
     @Test
+    public void testNoZoomUnlessYouAllowIt() {
+        animation.addPoint("a", seconds(0), meters(10));
+        animation.addPoint("a", seconds(10), meters(0));
+        SimpleAnimation.Player player = waitingPlayer();
+        JPanel buttons = (JPanel) animation.inside(player).getComponent(1);
+
+        Assertions.assertEquals(1, buttons.getComponentCount());
+        Assertions.assertEquals(0, player.getMouseWheelListeners().length);
+    }
+
+    @Test
+    public void testZoomButtons() {
+        animation.addPoint("a", seconds(0), meters(10));
+        animation.addPoint("a", seconds(10), meters(0));
+        animation.allowZoom();
+        SimpleAnimation.Player player = waitingPlayer();
+        JPanel inside = animation.inside(player);
+        JPanel buttons = (JPanel) inside.getComponent(1);
+
+        Assertions.assertSame(player, inside.getComponent(0));
+        Assertions.assertEquals("Again", ((JButton) buttons.getComponent(0)).getText());
+        Assertions.assertEquals("Reset", ((JButton) buttons.getComponent(3)).getText());
+        Assertions.assertEquals(1, player.getMouseWheelListeners().length);
+
+        BufferedImage before = painted(player, 600, 400);
+        ((JButton) buttons.getComponent(1)).doClick(0);
+        Assertions.assertFalse(sameImage(before, painted(player, 600, 400)), "+ zooms in");
+        ((JButton) buttons.getComponent(3)).doClick(0);
+        Assertions.assertTrue(sameImage(before, painted(player, 600, 400)), "Reset shows it as it was");
+    }
+
+    @Test
+    public void testZoomMakesAMeterLongerAndKeepsWhatIsUnderTheMouse() {
+        animation.addPoint("a", seconds(0), meters(0), meters(10));
+        animation.addPoint("a", seconds(1), meters(100), meters(0));
+        SimpleAnimation.View before = animation.new View(1000, 700);
+        double meter = before.x(5) - before.x(4);
+        double distance = before.metersAtX(300);
+        double height = before.metersAtY(200);
+        double meters = before.metersAtY(0) - before.metersAtY(700);
+
+        animation.panZoom.zoom(2, new Point2D.Double(300, 200));
+        SimpleAnimation.View after = animation.new View(1000, 700);
+
+        Assertions.assertEquals(2 * meter, after.x(5) - after.x(4), 1e-9);
+        Assertions.assertEquals(2 * meter, after.y(4) - after.y(5), 1e-9);
+        Assertions.assertEquals(distance, after.metersAtX(300), 1e-9);
+        Assertions.assertEquals(height, after.metersAtY(200), 1e-9);
+        Assertions.assertEquals(meters / 2, after.metersAtY(0) - after.metersAtY(700), 1e-9, "you see half as many meters");
+    }
+
+    @Test
+    public void testZoomedInFarTheGridStillHasLines() {
+        animation.addPoint("a", seconds(0), meters(0), meters(1000));
+        animation.addPoint("a", seconds(1), meters(1000), meters(0));
+        animation.panZoom.zoom(PanZoom.MOST_ZOOM, new Point2D.Double(300, 200));
+
+        BufferedImage image = new BufferedImage(600, 400, BufferedImage.TYPE_INT_RGB);
+        Assertions.assertDoesNotThrow(() -> animation.draw(image.createGraphics(), 600, 400, 0.5));
+        long grid = 0;
+        // Below the clock and above the names
+        for (int y = 70; y < 330; y++) {
+            Color color = new Color(image.getRGB(300, y));
+            boolean gray = color.getRed() == color.getGreen() && color.getGreen() == color.getBlue() && color.getRed() < 255;
+            grid += gray ? 1 : 0;
+        }
+        Assertions.assertTrue(grid > 0, "lines with heights, also between two lines of the whole picture");
+    }
+
+    @Test
     public void testThePlayerDrawsTheMomentItIsAt() {
         animation.addPoint("a", seconds(0), meters(0), meters(10));
         animation.addPoint("a", seconds(10), meters(10), meters(0));

@@ -27,6 +27,8 @@ import javax.swing.*;
 ///
 /// A second in your program takes a second on the screen. Every ball draws a thin line, with a mark at equal moments. So if
 /// the marks are further apart, the ball goes faster.
+///
+/// With [#allowZoom()], you can look closer: zoom with the scroll wheel, and drag the picture with the mouse.
 public final class SimpleAnimation {
 
     private static final int MARGIN = 70;
@@ -46,6 +48,9 @@ public final class SimpleAnimation {
     private final Map<String, List<Snapshot>> balls = new LinkedHashMap<>();
     private boolean sideways;
     private double pace = 1;
+    private boolean zoomable;
+    /// How far you zoomed in and moved the picture.
+    final PanZoom panZoom = new PanZoom();
 
     /// A new, empty animation. Nothing is shown until you call [#show()].
     ///
@@ -97,6 +102,14 @@ public final class SimpleAnimation {
         this.pace = pace;
     }
 
+    /// Lets you zoom in and out with the scroll wheel, toward the mouse, and move the picture if you drag it. The keys +, - and
+    /// 0, the arrow keys and the buttons below the picture do the same. Without this, the picture stays as it is, so that you
+    /// can't lose the balls.
+    public void allowZoom() {
+        notShownYet();
+        zoomable = true;
+    }
+
     private void notShownYet() {
         if (shown) {
             throw new IllegalStateException("This animation is shown already, so it can't change anymore. "
@@ -126,6 +139,10 @@ public final class SimpleAnimation {
         again.addActionListener(click -> player.play());
         JPanel buttons = new JPanel();
         buttons.add(again);
+        if (zoomable) {
+            panZoom.listenTo(player);
+            PanZoom.buttons(player, panZoom).forEach(buttons::add);
+        }
 
         JPanel inside = new JPanel(new BorderLayout());
         inside.add(player);
@@ -240,9 +257,14 @@ public final class SimpleAnimation {
     /// A line with a number for every few meters, and a green one for the ground.
     private void drawLines(Graphics2D g, View view) {
         g.setFont(g.getFont().deriveFont(Font.PLAIN, 13f));
-        int lines = Math.clamp(Math.round((view.y(view.bottom) - view.y(view.top)) / PIXELS_PER_LINE), 1, MOST_LINES);
-        double step = niceStep(view.top - view.bottom, lines);
-        for (long i = Math.round(Math.ceil(view.bottom / step)); i * step <= view.top; i++) {
+        // Without zoom, only the heights that the balls reach; with zoom, all the heights that you see
+        boolean zoomed = !panZoom.isReset();
+        double bottom = zoomed ? view.metersAtY(view.height - MARGIN) : view.bottom;
+        double top = zoomed ? view.metersAtY(MARGIN) : view.top;
+        int lines = Math.clamp(Math.round((top - bottom) * view.pixelsPerMeter * panZoom.zoom() / PIXELS_PER_LINE), 1,
+                MOST_LINES);
+        double step = niceStep(top - bottom, lines);
+        for (long i = Math.round(Math.ceil(bottom / step)); i * step <= top; i++) {
             double y = view.y(i * step);
             g.setColor(i == 0 ? GROUND : new Color(0xE4E4E4));
             g.setStroke(new BasicStroke(i == 0 ? 3 : 1));
@@ -251,13 +273,15 @@ public final class SimpleAnimation {
             String label = NUMBER.format(i * step) + " m";
             g.drawString(label, MARGIN - 8 - g.getFontMetrics().stringWidth(label), (float) y + 5);
         }
-        step = niceStep(view.right - view.left, MOST_LINES);
+        double left = zoomed ? view.metersAtX(MARGIN) : view.left;
+        double right = zoomed ? view.metersAtX(view.width - MARGIN) : view.right;
+        step = view.right > view.left ? niceStep(right - left, MOST_LINES) : 0;
         // If everything goes straight up, there is no distance to show
         if (sideways && step > 0) {
-            for (long i = Math.round(Math.ceil(view.left / step)); i * step <= view.right; i++) {
+            for (long i = Math.round(Math.ceil(left / step)); i * step <= right; i++) {
                 String label = NUMBER.format(i * step) + " m";
                 g.drawString(label, (float) view.x(i * step) - g.getFontMetrics().stringWidth(label) / 2f,
-                        (float) view.y(view.bottom) + 24);
+                        view.height - MARGIN + 24);
             }
         }
         g.setStroke(new BasicStroke(2));
@@ -319,16 +343,26 @@ public final class SimpleAnimation {
         }
 
         double x(double distance) {
-            return MARGIN + (distance - left) * pixelsPerMeter;
+            return panZoom.x(MARGIN + (distance - left) * pixelsPerMeter);
         }
 
         double y(double meters) {
-            return height - MARGIN - (meters - bottom) * pixelsPerMeter;
+            return panZoom.y(height - MARGIN - (meters - bottom) * pixelsPerMeter);
+        }
+
+        /// The other way around: the distance at this pixel.
+        double metersAtX(double x) {
+            return left + (panZoom.unzoomedX(x) - MARGIN) / pixelsPerMeter;
+        }
+
+        /// The height at this pixel.
+        double metersAtY(double y) {
+            return bottom + (height - MARGIN - panZoom.unzoomedY(y)) / pixelsPerMeter;
         }
 
         /// Balls that only go up and down each have their own column.
         Point2D pixel(int number, Point2D position) {
-            double column = MARGIN + (width - 2.0 * MARGIN) * (number + 1) / (balls.size() + 1);
+            double column = panZoom.x(MARGIN + (width - 2.0 * MARGIN) * (number + 1) / (balls.size() + 1));
             return new Point2D.Double(sideways ? x(position.getX()) : column, y(position.getY()));
         }
     }

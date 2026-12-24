@@ -1,7 +1,10 @@
 package jquanta.common.charts;
 
+import org.jfree.chart.plot.XYPlot;
+import org.jfree.data.xy.XYDataset;
 import org.junit.jupiter.api.Test;
 
+import java.awt.geom.Point2D;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -58,6 +61,48 @@ public class ExamplesTest {
         play(model, 30, 1);
         assertTrue(model.count > 10_000);
         assertEquals(7, model.mean(), 0.1);
+    }
+
+    @Test
+    public void testSolarSystemExample() {
+        PlanetaryAnimation solarSystem = SolarSystemExample.create();
+        double year = 365.26 * 24 * 3600;
+        double au = SolarSystemExample.AU * 1000;
+        assertEquals(au, solarSystem.positionAt("Earth", year).getX(), 0.001 * au, "around once in a year");
+        assertEquals(0, solarSystem.positionAt("Earth", year).getY(), 0.01 * au);
+        assertEquals(5.203 * au, solarSystem.positionAt("Jupiter", 0).distance(0, 0), 1e-6 * au);
+
+        // Without zoom, Mercury is close to the Sun; with zoom, far enough away to see it go around
+        PlanetaryAnimation.View whole = solarSystem.new View(1200, 800, 0);
+        double close = whole.pixel(solarSystem.positionAt("Mercury", 0)).distance(whole.pixel(new Point2D.Double()));
+        assertTrue(close < 30, close + " pixels");
+        solarSystem.panZoom.zoom(8, new Point2D.Double(600, 400));
+        PlanetaryAnimation.View zoomed = solarSystem.new View(1200, 800, 0);
+        assertEquals(8 * close, zoomed.pixel(solarSystem.positionAt("Mercury", 0)).distance(zoomed.pixel(new Point2D.Double())),
+                1e-6);
+    }
+
+    @Test
+    public void testMoonLandingExample() {
+        SimpleAnimation landing = MoonLandingExample.create();
+        double end = landing.end();
+        assertEquals(0, landing.positionAt("lander", end).getY(), 1e-9, "it lands");
+        assertEquals(MoonLandingExample.SLOW_SPEED, landing.positionAt("lander", end - 1).getY(), 1e-9, "slowly");
+        assertEquals(MoonLandingExample.START_HEIGHT, landing.positionAt("lander", 0).getY(), 1e-9);
+        assertEquals(MoonLandingExample.SLOW_HEIGHT, landing.positionAt("lander", end - 10).getY(), 1e-6);
+    }
+
+    @Test
+    public void testTeaChartExample() {
+        XYPlot plot = TeaChartExample.create().createChart().getXYPlot();
+        XYDataset lines = plot.getDataset();
+        int minute = 0;
+        while (lines.getYValue(0, minute) > TeaChartExample.DRINKABLE) {
+            minute++;
+        }
+        // 20 + 70 e^(-t/20) = 60, so t = 20 ln(70/40) = 11.2 minutes
+        assertEquals(12, minute);
+        assertEquals(TeaChartExample.DRINKABLE, lines.getYValue(1, 50), 1e-9);
     }
 
     @Test

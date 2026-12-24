@@ -21,6 +21,8 @@ Every class works in three steps: create it, add points, show it. Add everything
 
 The six new animations can have 2 sliders below them, which change your program while it plays. Each has an example between the tests, such as `GridExample`.
 
+**Look closer:** `SimpleChart`, `SimpleAnimation`, `PlanetaryAnimation` and `SimpleDrawing` always show everything, unless you call `allowZoom()` before `show()`. Then the wheel of your mouse zooms toward the mouse, and you drag the picture to move it. The keys + and -, the arrows and 0 work too, like on a map, and so do the buttons below the picture. In a chart, you can also drag a box around a part, and you move it by dragging with Ctrl (Alt on a Mac). `Animation3D` always zooms, and has these keys and buttons too. `SolarSystemExample`, `MoonLandingExample` and `TeaChartExample`, between the tests, show it.
+
 They are in the package `jquanta.common.charts`.
 
 ## Maps
