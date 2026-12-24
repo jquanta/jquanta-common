@@ -102,7 +102,7 @@ To use them in your own program, add this to the `pom.xml` of your project:
 <dependency>
     <groupId>dev.jquanta</groupId>
     <artifactId>jquanta-common</artifactId>
-    <version>0.3.1</version>
+    <version>0.4.0</version>
 </dependency>
 ```
 
