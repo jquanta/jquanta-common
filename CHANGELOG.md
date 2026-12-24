@@ -4,7 +4,7 @@ Every version of JQuanta Common, newest first. The version on top, with "Not rel
 
 ## 0.4.0 (Not released yet)
 
-Six new animations: grids, waves, particles, histograms, vector fields and moving things on a map, and zoom where you want it.
+Six new animations: grids, waves, particles, histograms, vector fields and moving things on a map, zoom where you want it, and sound.
 
 ### Added
 
@@ -25,6 +25,7 @@ Six new animations: grids, waves, particles, histograms, vector fields and movin
 - `SimpleAnimation.showSky()`: a sky that is light blue near the ground and turns dark blue, and then black with stars, higher up, as you see it from a rocket. The color belongs to the height, so it moves along when you zoom or move. Below zero is the ground.
 - Long distances in a `SimpleAnimation` show in kilometers, such as "20 km", once the lines are a kilometer or more apart.
 - `SolarSystemExample`, `MoonLandingExample` and `TeaChartExample`, between the tests: three examples where zooming in shows more, such as the inner planets next to Jupiter. In `MoonLandingExample`, a lander drawn in Java comes down, with a flame that shows how hard its engine pushes.
+- `SimpleSound`, in the new package `jquanta.common.sound`: play a chord, a melody or a whole piece of music on a piano, a guitar or strings. Java makes the sound itself, so you need no files and no internet. An animation can ask for the beat of now, and so move together with the music. `SoundExample`, between the tests, plays four chords on each instrument.
 
 ### Changed
 

@@ -67,6 +67,23 @@ It never looks in the folders inside it. An editor often runs your program in th
 
 Keep your token out of git, and don't put it in `src/main/resources`: everything in there becomes a part of your program, and everybody who gets your program can read it.
 
+## Sound
+
+`SimpleSound` plays notes: create it, add notes, play it.
+
+```java
+SimpleSound sound = new SimpleSound(Instrument.PIANO, 100);
+sound.add(4, 60, 64, 67);      // a chord of 3 notes, 4 beats long
+sound.add(1, 72);              // then one note, 1 beat long
+sound.play();
+```
+
+Every note is a number, like the keys of a piano from left to right: 60 is the C in the middle. You choose a piano, a guitar or strings. Java makes the sound itself, so you need no files and no internet. How real it sounds depends on your computer: Java uses the instruments of your Mac or of Windows, and on Linux those of a file that you can install, such as `/usr/share/soundfonts/default.sf2`. Without them, the instruments are much simpler.
+
+`play()` waits until the music is done. `start()` doesn't, and then `beat()` tells where the music is, so an animation can move with it. With `-Djquanta.sound=off`, everything is silent and `play()` doesn't wait: good for tests.
+
+It is in the package `jquanta.common.sound`. `SoundExample`, between the tests, plays four chords.
+
 ## Numbers
 
 | Class | What it does |
