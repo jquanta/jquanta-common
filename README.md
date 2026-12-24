@@ -21,7 +21,7 @@ Every class works in three steps: create it, add points, show it. Add everything
 
 The six new animations can have 2 sliders below them, which change your program while it plays. Each has an example between the tests, such as `GridExample`.
 
-**Look closer:** in a `SimpleChart` and a `PlanetaryAnimation`, the wheel of your mouse zooms toward the mouse, and you drag the picture to move it. Call `noZoom()` before `show()` to always see everything. A `SimpleAnimation` and a `SimpleDrawing` always show everything, unless you call `allowZoom()` before `show()`. When you can zoom, the keys + and -, the arrows and 0 work too, like on a map, and so do the buttons below the picture. In a chart, you can also drag a box around a part, and you move it by dragging with Ctrl (Alt on a Mac). `Animation3D` always zooms, and has these keys and buttons too. `SolarSystemExample`, `MoonLandingExample` and `TeaChartExample`, between the tests, show it. With `setPicture()`, a ball in a `SimpleAnimation` can look like a rocket, a car or a lander, as in `MoonLandingExample`. With `showStars()`, a `PlanetaryAnimation` or a `SimpleAnimation` has a sky full of stars behind it.
+**Look closer:** in a `SimpleChart` and a `PlanetaryAnimation`, the wheel of your mouse zooms toward the mouse, and you drag the picture to move it. Call `noZoom()` before `show()` to always see everything. A `SimpleAnimation` and a `SimpleDrawing` always show everything, unless you call `allowZoom()` before `show()`. When you can zoom, the keys + and -, the arrows and 0 work too, like on a map, and so do the buttons below the picture. In a chart, you can also drag a box around a part, and you move it by dragging with Ctrl (Alt on a Mac). `Animation3D` always zooms, and has these keys and buttons too. `SolarSystemExample`, `MoonLandingExample` and `TeaChartExample`, between the tests, show it. With `setPicture()`, a ball in a `SimpleAnimation` can look like a rocket, a car or a lander, as in `MoonLandingExample`. With `showStars()`, a `PlanetaryAnimation` or a `SimpleAnimation` has a sky full of stars behind it. With `showSky()`, a `SimpleAnimation` has a sky that gets darker higher up, until you see the stars.
 
 They are in the package `jquanta.common.charts`.
 
@@ -67,6 +67,23 @@ It never looks in the folders inside it. An editor often runs your program in th
 
 Keep your token out of git, and don't put it in `src/main/resources`: everything in there becomes a part of your program, and everybody who gets your program can read it.
 
+## Sound
+
+`SimpleSound` plays notes: create it, add notes, play it.
+
+```java
+SimpleSound sound = new SimpleSound(Instrument.PIANO, 100);
+sound.add(4, 60, 64, 67);      // a chord of 3 notes, 4 beats long
+sound.add(1, 72);              // then one note, 1 beat long
+sound.play();
+```
+
+Every note is a number, like the keys of a piano from left to right: 60 is the C in the middle. You choose a piano, a guitar or strings. Java makes the sound itself, so you need no files and no internet. How real it sounds depends on your computer: Java uses the instruments of your Mac or of Windows, and on Linux those of a file that you can install, such as `/usr/share/soundfonts/default.sf2`. Without them, the instruments are much simpler.
+
+`play()` waits until the music is done. `start()` doesn't, and then `beat()` tells where the music is, so an animation can move with it. With `-Djquanta.sound=off`, everything is silent and `play()` doesn't wait: good for tests.
+
+It is in the package `jquanta.common.sound`. `SoundExample`, between the tests, plays four chords.
+
 ## Numbers
 
 | Class | What it does |
@@ -85,7 +102,7 @@ To use them in your own program, add this to the `pom.xml` of your project:
 <dependency>
     <groupId>dev.jquanta</groupId>
     <artifactId>jquanta-common</artifactId>
-    <version>0.3.1</version>
+    <version>0.4.0</version>
 </dependency>
 ```
 
