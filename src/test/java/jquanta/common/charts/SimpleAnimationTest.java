@@ -368,6 +368,77 @@ public class SimpleAnimationTest {
     }
 
     @Test
+    public void testStarsAndMoonGroundOnlyIfYouAskForIt() {
+        animation.addPoint("a", seconds(0), meters(10));
+        animation.addPoint("a", seconds(10), meters(0));
+        BufferedImage stars = Starfield.draw(1000, 700);
+        BufferedImage plain = new BufferedImage(1000, 700, BufferedImage.TYPE_INT_RGB);
+        animation.draw(plain.createGraphics(), 1000, 700, 0);
+        Assertions.assertEquals(Color.WHITE.getRGB(), plain.getRGB(5, 5), "without showStars(), a white background");
+        Assertions.assertTrue(sameAsTheStars(plain, stars, 700) < 0.01);
+
+        animation.showStars();
+        BufferedImage starry = new BufferedImage(1000, 700, BufferedImage.TYPE_INT_RGB);
+        animation.draw(starry.createGraphics(), 1000, 700, 0);
+        int ground = (int) animation.new View(1000, 700).y(0);
+        Assertions.assertTrue(sameAsTheStars(starry, stars, ground) > 0.9, "stars above the ground");
+        Assertions.assertTrue(sameAsTheStars(starry, stars, 700) < 0.98, "and no stars below it");
+        Color below = new Color(starry.getRGB(5, ground + 15));
+        Assertions.assertTrue(below.getRed() > 30 && below.getRed() < 90, "grey ground below: " + below);
+        Assertions.assertEquals(below.getRed(), below.getGreen(), 8, "grey, not green");
+
+        // The ball is a little lighter, so you see it on the dark sky
+        Color ball = animation.ballColor(0);
+        Assertions.assertTrue(ball.getRed() + ball.getGreen() + ball.getBlue() > sum(SimpleChart.COLORS[0]));
+        Point2D place = animation.new View(1000, 700).pixel(0, animation.positionAt("a", 0));
+        Assertions.assertEquals(ball.getRGB(), starry.getRGB((int) place.getX() + 8, (int) place.getY()));
+
+        animation.panZoom.zoom(3, new Point2D.Double(500, 350));
+        animation.panZoom.pan(40, -30);
+        BufferedImage zoomed = new BufferedImage(1000, 700, BufferedImage.TYPE_INT_RGB);
+        animation.draw(zoomed.createGraphics(), 1000, 700, 0);
+        int zoomedGround = (int) animation.new View(1000, 700).y(0);
+        Assertions.assertTrue(zoomedGround > ground, "the ground moves with the zoom");
+        Assertions.assertTrue(sameAsTheStars(zoomed, stars, zoomedGround) > 0.9, "the stars stand still");
+        Assertions.assertSame(animation.starfield.image(1000, 700), animation.starfield.image(1000, 700), "drawn only once");
+    }
+
+    @Test
+    public void testDarkButtonsBelowTheStars() {
+        animation.addPoint("a", seconds(0), meters(10));
+        animation.addPoint("a", seconds(10), meters(0));
+        Color usual = ((JPanel) animation.inside(waitingPlayer()).getComponent(1)).getBackground();
+        Assertions.assertNotEquals(PlanetaryAnimation.SPACE, usual);
+
+        SimpleAnimation starry = new SimpleAnimation("stars");
+        starry.addPoint("a", seconds(0), meters(10));
+        starry.showStars();
+        SimpleAnimation.Player player = starry.new Player();
+        player.timer.setInitialDelay(3_600_000);
+        Assertions.assertEquals(PlanetaryAnimation.SPACE, ((JPanel) starry.inside(player).getComponent(1)).getBackground());
+    }
+
+    /** Of the pixels above this row where the sky has a star, the part that the picture shows as it is. */
+    private static double sameAsTheStars(BufferedImage picture, BufferedImage stars, int rows) {
+        int space = PlanetaryAnimation.SPACE.getRGB();
+        int lit = 0;
+        int same = 0;
+        for (int x = 0; x < stars.getWidth(); x++) {
+            for (int y = 0; y < Math.min(rows, stars.getHeight()); y++) {
+                if (stars.getRGB(x, y) != space) {
+                    lit++;
+                    same += picture.getRGB(x, y) == stars.getRGB(x, y) ? 1 : 0;
+                }
+            }
+        }
+        return (double) same / lit;
+    }
+
+    private static int sum(Color color) {
+        return color.getRed() + color.getGreen() + color.getBlue();
+    }
+
+    @Test
     public void testThePlayerDrawsTheMomentItIsAt() {
         animation.addPoint("a", seconds(0), meters(0), meters(10));
         animation.addPoint("a", seconds(10), meters(10), meters(0));

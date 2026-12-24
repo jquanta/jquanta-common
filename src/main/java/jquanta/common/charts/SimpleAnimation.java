@@ -9,6 +9,7 @@ import java.awt.geom.Ellipse2D;
 import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
@@ -33,7 +34,8 @@ import javax.swing.*;
 /// the marks are further apart, the ball goes faster.
 ///
 /// With [#allowZoom()], you can look closer: zoom with the scroll wheel, and drag the picture with the mouse. With
-/// [#setPicture(String, BufferedImage, Length)], a ball can look like a rocket, a car or a lander.
+/// [#setPicture(String, BufferedImage, Length)], a ball can look like a rocket, a car or a lander. With [#showStars()], it
+/// happens in space or on the Moon, below a sky full of stars.
 public final class SimpleAnimation {
 
     private static final int MARGIN = 70;
@@ -46,6 +48,10 @@ public final class SimpleAnimation {
     private static final int PIXELS_PER_LINE = 25;
     private static final int MILLISECONDS_PER_PICTURE = 16;
     private static final Color GROUND = new Color(0x5E9C5A);
+    /// Below the stars, the ground is grey: there is no grass on the Moon.
+    private static final Color MOON_GROUND = new Color(0xA9A9B0);
+    private static final Color MOON_SURFACE = new Color(0x2B2B31);
+    private static final Color NIGHT_LINE = new Color(0x262C40);
     private static final DecimalFormat NUMBER =
             new DecimalFormat("0.######", DecimalFormatSymbols.getInstance(Locale.ENGLISH));
 
@@ -56,6 +62,8 @@ public final class SimpleAnimation {
     private boolean sideways;
     private double pace = 1;
     private boolean zoomable;
+    private boolean stars;
+    final Starfield starfield = new Starfield();
     /// The pictures that balls show instead of a dot, by the second from which they show them.
     private final Map<String, TreeMap<Double, Picture>> pictures = new HashMap<>();
     /// How far you zoomed in and moved the picture.
@@ -166,6 +174,14 @@ public final class SimpleAnimation {
         zoomable = true;
     }
 
+    /// Shows a sky full of stars behind the balls, with grey ground below them, as on the Moon. The text and the lines are
+    /// light then, and the balls a little lighter too. Without this, the background is white. The stars are so far away that
+    /// they stand still, also when you zoom in or move the picture.
+    public void showStars() {
+        notShownYet();
+        stars = true;
+    }
+
     private void notShownYet() {
         if (shown) {
             throw new IllegalStateException("This animation is shown already, so it can't change anymore. "
@@ -200,6 +216,9 @@ public final class SimpleAnimation {
         JButton again = new JButton("Again");
         again.addActionListener(click -> player.play());
         JPanel buttons = new JPanel();
+        if (stars) {
+            buttons.setBackground(PlanetaryAnimation.SPACE);
+        }
         buttons.add(again);
         if (zoomable) {
             panZoom.listenTo(player);
@@ -242,14 +261,22 @@ public final class SimpleAnimation {
     void draw(Graphics2D g, int width, int height, double seconds) {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        g.setColor(Color.WHITE);
-        g.fillRect(0, 0, width, height);
-
         View view = new View(width, height);
+        if (stars) {
+            g.drawImage(starfield.image(width, height), 0, 0, null);
+            double ground = Math.max(0, view.y(0));
+            if (ground < height) {
+                g.setColor(MOON_SURFACE);
+                g.fill(new Rectangle2D.Double(0, ground, width, height - ground));
+            }
+        } else {
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, width, height);
+        }
         drawLines(g, view);
 
         double markStep = niceStep(end(), MOST_MARKS);
-        g.setColor(Color.DARK_GRAY);
+        g.setColor(stars ? PlanetaryAnimation.TEXT : Color.DARK_GRAY);
         g.setFont(g.getFont().deriveFont(Font.BOLD, 22f));
         g.drawString(clock(seconds), MARGIN, 36);
         int clockWidth = g.getFontMetrics().stringWidth(clock(end()));
@@ -260,7 +287,7 @@ public final class SimpleAnimation {
 
         int number = 0;
         for (String name : balls.keySet()) {
-            Color color = SimpleChart.COLORS[number % SimpleChart.COLORS.length];
+            Color color = ballColor(number);
             g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), 120));
             g.setStroke(new BasicStroke(1.5f));
             g.draw(trail(view, number, name, seconds));
@@ -281,6 +308,18 @@ public final class SimpleAnimation {
             drawName(g, view, number, name);
             number++;
         }
+    }
+
+    /// The color of a ball: lighter below the stars, so you see it well on the dark sky.
+    Color ballColor(int number) {
+        Color color = SimpleChart.COLORS[number % SimpleChart.COLORS.length];
+        return stars ? mix(color, Color.WHITE, 0.4) : color;
+    }
+
+    private static Color mix(Color color, Color other, double part) {
+        return new Color((int) Math.round(color.getRed() + part * (other.getRed() - color.getRed())),
+                (int) Math.round(color.getGreen() + part * (other.getGreen() - color.getGreen())),
+                (int) Math.round(color.getBlue() + part * (other.getBlue() - color.getBlue())));
     }
 
     /// With the middle of its bottom at this place, in its real width, or wide enough to see.
@@ -338,7 +377,7 @@ public final class SimpleAnimation {
         }
     }
 
-    /// A line with a number for every few meters, and a green one for the ground.
+    /// A line with a number for every few meters, and a green one for the ground, or a grey one below the stars.
     private void drawLines(Graphics2D g, View view) {
         g.setFont(g.getFont().deriveFont(Font.PLAIN, 13f));
         // Without zoom, only the heights that the balls reach; with zoom, all the heights that you see
@@ -350,10 +389,14 @@ public final class SimpleAnimation {
         double step = niceStep(top - bottom, lines);
         for (long i = Math.round(Math.ceil(bottom / step)); i * step <= top; i++) {
             double y = view.y(i * step);
-            g.setColor(i == 0 ? GROUND : new Color(0xE4E4E4));
+            if (stars) {
+                g.setColor(i == 0 ? MOON_GROUND : NIGHT_LINE);
+            } else {
+                g.setColor(i == 0 ? GROUND : new Color(0xE4E4E4));
+            }
             g.setStroke(new BasicStroke(i == 0 ? 3 : 1));
             g.draw(new Line2D.Double(MARGIN, y, view.width - MARGIN, y));
-            g.setColor(Color.GRAY);
+            g.setColor(stars ? PlanetaryAnimation.SOFT_TEXT : Color.GRAY);
             String label = NUMBER.format(i * step) + " m";
             g.drawString(label, MARGIN - 8 - g.getFontMetrics().stringWidth(label), (float) y + 5);
         }

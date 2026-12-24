@@ -523,7 +523,7 @@ public class PlanetaryAnimationTest {
     @Test
     public void testAStarrySkyOnlyIfYouAskForIt() {
         throwAway();
-        BufferedImage stars = PlanetaryAnimation.drawStarfield(WIDTH, HEIGHT);
+        BufferedImage stars = Starfield.draw(WIDTH, HEIGHT);
         BufferedImage plain = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
         animation.draw(plain.createGraphics(), WIDTH, HEIGHT, 0);
         assertTrue(sameAsTheStars(plain, stars) < 0.3, "without showStars(), only a few faint stars");
@@ -539,13 +539,13 @@ public class PlanetaryAnimationTest {
         animation.draw(zoomed.createGraphics(), WIDTH, HEIGHT, 0);
         assertTrue(sameAsTheStars(zoomed, stars) > 0.9, "the stars are far away, so they stand still");
 
-        assertSame(animation.starfield(WIDTH, HEIGHT), animation.starfield(WIDTH, HEIGHT), "drawn only once");
-        assertEquals(1200, animation.starfield(1200, HEIGHT).getWidth(), "and again for another size");
+        assertSame(animation.starfield.image(WIDTH, HEIGHT), animation.starfield.image(WIDTH, HEIGHT), "drawn only once");
+        assertEquals(1200, animation.starfield.image(1200, HEIGHT).getWidth(), "and again for another size");
     }
 
     @Test
     public void testTheStarsAreBrightAndFaintAndColored() {
-        BufferedImage stars = PlanetaryAnimation.drawStarfield(WIDTH, HEIGHT);
+        BufferedImage stars = Starfield.draw(WIDTH, HEIGHT);
         BufferedImage few = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
         PlanetaryAnimation.drawSky(few.createGraphics(), WIDTH, HEIGHT);
         int space = PlanetaryAnimation.SPACE.getRGB();
@@ -569,7 +569,7 @@ public class PlanetaryAnimationTest {
         assertTrue(blue > 0, "blue stars");
         assertTrue(red > 0, "orange and red stars");
         assertArrayEquals(stars.getRGB(0, 0, WIDTH, HEIGHT, null, 0, WIDTH),
-                PlanetaryAnimation.drawStarfield(WIDTH, HEIGHT).getRGB(0, 0, WIDTH, HEIGHT, null, 0, WIDTH), "the same every time");
+                Starfield.draw(WIDTH, HEIGHT).getRGB(0, 0, WIDTH, HEIGHT, null, 0, WIDTH), "the same every time");
     }
 
     /** Of the pixels where the sky has a star, the part that the picture shows as it is. */

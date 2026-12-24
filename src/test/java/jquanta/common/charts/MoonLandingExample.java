@@ -16,7 +16,8 @@ import java.awt.image.BufferedImage;
 /**
  * A lander comes down to the Moon. From 1500 m high, the engine slows it down from 40 m/s to 2 m/s, and it goes down the last
  * 20 m slowly. From far away you can't see that last part: zoom in on the ground with the scroll wheel or the + button.
- * Run it to see what SimpleAnimation, its zoom and its pictures can do. The numbers are an example, not a real landing.
+ * Run it to see what SimpleAnimation, its zoom, its pictures and its stars can do. The numbers are an example, not a real
+ * landing.
  * <p>
  * The flame shows how hard the engine pushes. While it brakes, it pushes against the speed and against the gravity of the
  * Moon. In the last 20 m the speed stays the same, so it pushes only against gravity: the flame is smaller, but not gone.
@@ -59,6 +60,7 @@ public class MoonLandingExample {
         landing.setPicture("lander", seconds(brakingSeconds + slowSeconds), lander(0), LANDER_WIDTH);
         landing.setPace(4);
         landing.allowZoom();
+        landing.showStars();
         return landing;
     }
 
