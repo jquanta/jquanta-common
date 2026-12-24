@@ -289,6 +289,85 @@ public class SimpleAnimationTest {
     }
 
     @Test
+    public void testAPictureInsteadOfTheBall() {
+        animation.addPoint("a", seconds(0), meters(10));
+        animation.addPoint("a", seconds(10), meters(0));
+        animation.setPicture("a", block(Color.RED, 10, 20), new Length(2, Length.Unit.m));
+        SimpleAnimation.View view = animation.new View(1000, 700);
+        BufferedImage image = new BufferedImage(1000, 700, BufferedImage.TYPE_INT_RGB);
+        animation.draw(image.createGraphics(), 1000, 700, 5);
+
+        // A meter is 56 pixels, so the picture is 112 pixels wide and 224 high, with the ball at the middle of its bottom
+        Point2D ball = view.pixel(0, animation.positionAt("a", 5));
+        int red = Color.RED.getRGB();
+        Assertions.assertEquals(112, animation.pictureWidth(view, animation.pictureAt("a", 5)), 1e-9);
+        Assertions.assertEquals(red, image.getRGB((int) ball.getX(), (int) ball.getY() - 3));
+        Assertions.assertEquals(red, image.getRGB((int) ball.getX() - 53, (int) ball.getY() - 220));
+        Assertions.assertEquals(red, image.getRGB((int) ball.getX() + 53, (int) ball.getY() - 3));
+        Assertions.assertNotEquals(red, image.getRGB((int) ball.getX() + 60, (int) ball.getY() - 3), "not wider");
+        Assertions.assertNotEquals(red, image.getRGB((int) ball.getX(), (int) ball.getY() + 3), "nothing below the ball");
+        Assertions.assertNotEquals(SimpleChart.COLORS[0].getRGB(), image.getRGB((int) ball.getX(), (int) ball.getY() - 3),
+                "no dot");
+
+        animation.panZoom.zoom(2, new Point2D.Double(500, 350));
+        Assertions.assertEquals(224, animation.pictureWidth(view, animation.pictureAt("a", 5)), 1e-9, "it grows when you zoom");
+    }
+
+    @Test
+    public void testATinyPictureCanStillBeSeen() {
+        animation.addPoint("a", seconds(0), new Length(1, Length.Unit.km));
+        animation.setPicture("a", block(Color.RED, 10, 10), new Length(1, Length.Unit.cm));
+        SimpleAnimation.View view = animation.new View(1000, 700);
+        Assertions.assertEquals(SimpleAnimation.LEAST_PICTURE_PIXELS,
+                animation.pictureWidth(view, animation.pictureAt("a", 0)), 1e-9);
+    }
+
+    @Test
+    public void testAnotherPictureFromATime() {
+        animation.addPoint("a", seconds(0), meters(10));
+        animation.addPoint("a", seconds(10), meters(0));
+        BufferedImage flying = block(Color.RED, 10, 10);
+        BufferedImage landed = block(Color.BLUE, 10, 10);
+        animation.setPicture("a", seconds(2), flying, meters(1));
+        animation.setPicture("a", seconds(10), landed, meters(1));
+
+        Assertions.assertNull(animation.pictureAt("a", 1.9), "a dot before the first picture");
+        Assertions.assertSame(flying, animation.pictureAt("a", 2).image());
+        Assertions.assertSame(flying, animation.pictureAt("a", 9.9).image());
+        Assertions.assertSame(landed, animation.pictureAt("a", 10).image());
+
+        animation.setPicture("a", block(Color.GREEN, 10, 10), meters(1));
+        Assertions.assertNotNull(animation.pictureAt("a", 0), "without a time, from the start");
+    }
+
+    @Test
+    public void testPictureMistakes() {
+        animation.addPoint("a", seconds(0), meters(10));
+        IllegalArgumentException missing = Assertions.assertThrows(IllegalArgumentException.class,
+                () -> animation.setPicture("a", null, meters(1)));
+        Assertions.assertEquals("There is no picture for a. If you read it from a file, is it a PNG, JPEG or GIF file?",
+                missing.getMessage());
+        Assertions.assertThrows(IllegalArgumentException.class, () -> animation.setPicture("a", block(Color.RED, 1, 1), meters(0)));
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> animation.setPicture("a", seconds(Double.NaN), block(Color.RED, 1, 1), meters(1)));
+
+        animation.setPicture("b", block(Color.RED, 1, 1), meters(1));
+        IllegalStateException noBall = Assertions.assertThrows(IllegalStateException.class, animation::show);
+        Assertions.assertEquals("There is a picture for b, but no ball with that name. Is it the same name as in addPoint?",
+                noBall.getMessage());
+    }
+
+    /** A picture of one color. */
+    private static BufferedImage block(Color color, int width, int height) {
+        BufferedImage block = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = block.createGraphics();
+        g.setColor(color);
+        g.fillRect(0, 0, width, height);
+        g.dispose();
+        return block;
+    }
+
+    @Test
     public void testThePlayerDrawsTheMomentItIsAt() {
         animation.addPoint("a", seconds(0), meters(0), meters(10));
         animation.addPoint("a", seconds(10), meters(10), meters(0));

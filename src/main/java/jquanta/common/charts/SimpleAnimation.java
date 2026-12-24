@@ -4,17 +4,21 @@ import org.djunits.quantity.Duration;
 import org.djunits.quantity.Length;
 
 import java.awt.*;
+import java.awt.geom.AffineTransform;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Line2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
+import java.awt.image.BufferedImage;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
 import javax.swing.*;
 
 /// Shows how things move, in three steps: create it, add points, show it. It works like [SimpleChart].
@@ -28,11 +32,14 @@ import javax.swing.*;
 /// A second in your program takes a second on the screen. Every ball draws a thin line, with a mark at equal moments. So if
 /// the marks are further apart, the ball goes faster.
 ///
-/// With [#allowZoom()], you can look closer: zoom with the scroll wheel, and drag the picture with the mouse.
+/// With [#allowZoom()], you can look closer: zoom with the scroll wheel, and drag the picture with the mouse. With
+/// [#setPicture(String, BufferedImage, Length)], a ball can look like a rocket, a car or a lander.
 public final class SimpleAnimation {
 
     private static final int MARGIN = 70;
     private static final int BALL_RADIUS = 12;
+    /// A picture is never narrower than this, so you can always see it.
+    static final int LEAST_PICTURE_PIXELS = 64;
     private static final int MARK_RADIUS = 4;
     private static final int MOST_MARKS = 15;
     private static final int MOST_LINES = 8;
@@ -49,6 +56,8 @@ public final class SimpleAnimation {
     private boolean sideways;
     private double pace = 1;
     private boolean zoomable;
+    /// The pictures that balls show instead of a dot, by the second from which they show them.
+    private final Map<String, TreeMap<Double, Picture>> pictures = new HashMap<>();
     /// How far you zoomed in and moved the picture.
     final PanZoom panZoom = new PanZoom();
 
@@ -102,6 +111,53 @@ public final class SimpleAnimation {
         this.pace = pace;
     }
 
+    /// Draws a picture instead of the ball, such as a rocket, a car or a lander. The ball is at the middle of the bottom of
+    /// the picture, so a car stands on the ground. The picture has its real width, so it grows when you zoom in, but it is
+    /// never narrower than 64 pixels, so you can always see it. The line and the marks stay the same.
+    ///
+    /// ```
+    /// animation.setPicture("rocket", ImageIO.read(new File("rocket.png")), new Length(3, Length.Unit.m));
+    /// ```
+    ///
+    /// @param width how wide the thing in the picture really is
+    /// @throws IllegalArgumentException if there is no picture, or the width is not more than 0
+    public void setPicture(String ballName, BufferedImage picture, Length width) {
+        notShownYet();
+        addPicture(ballName, Double.NEGATIVE_INFINITY, picture, width);
+    }
+
+    /// Shows a picture from this time on, for example a lander without a flame when its engine stops. Before the first
+    /// time that you give, the ball is a dot.
+    ///
+    /// @throws IllegalArgumentException if there is no picture, or the width is not more than 0
+    public void setPicture(String ballName, Duration from, BufferedImage picture, Length width) {
+        notShownYet();
+        if (!Double.isFinite(from.si)) {
+            throw new IllegalArgumentException("The picture of " + ballName + " can't start after " + from
+                    + ". Is there a division by 0 in your program?");
+        }
+        addPicture(ballName, from.si, picture, width);
+    }
+
+    private void addPicture(String ballName, double from, BufferedImage picture, Length width) {
+        if (picture == null) {
+            throw new IllegalArgumentException("There is no picture for " + ballName
+                    + ". If you read it from a file, is it a PNG, JPEG or GIF file?");
+        }
+        if (!width.gt0()) {
+            throw new IllegalArgumentException("The width of the picture of " + ballName + " must be more than 0, and not "
+                    + width + ".");
+        }
+        pictures.computeIfAbsent(ballName, name -> new TreeMap<>()).put(from, new Picture(picture, width.si));
+    }
+
+    /// The picture that a ball shows at this time, or null for a dot.
+    Picture pictureAt(String ballName, double seconds) {
+        TreeMap<Double, Picture> times = pictures.get(ballName);
+        Map.Entry<Double, Picture> now = times == null ? null : times.floorEntry(seconds);
+        return now == null ? null : now.getValue();
+    }
+
     /// Lets you zoom in and out with the scroll wheel, toward the mouse, and move the picture if you drag it. The keys +, - and
     /// 0, the arrow keys and the buttons below the picture do the same. Without this, the picture stays as it is, so that you
     /// can't lose the balls.
@@ -124,6 +180,12 @@ public final class SimpleAnimation {
     public void show() {
         if (balls.isEmpty()) {
             throw new IllegalStateException("There is nothing to show yet. First add points to the animation.");
+        }
+        for (String name : pictures.keySet()) {
+            if (!balls.containsKey(name)) {
+                throw new IllegalStateException("There is a picture for " + name + ", but no ball with that name. "
+                        + "Is it the same name as in addPoint?");
+            }
         }
         shown = true;
         SwingUtilities.invokeLater(() -> {
@@ -209,10 +271,32 @@ public final class SimpleAnimation {
             for (int i = 0; markStep > 0 && i * markStep <= last; i++) {
                 g.draw(circle(view.pixel(number, positionAt(name, i * markStep)), MARK_RADIUS));
             }
-            g.fill(circle(view.pixel(number, positionAt(name, seconds)), BALL_RADIUS));
+            Point2D now = view.pixel(number, positionAt(name, seconds));
+            Picture picture = pictureAt(name, seconds);
+            if (picture == null) {
+                g.fill(circle(now, BALL_RADIUS));
+            } else {
+                drawPicture(g, view, picture, now);
+            }
             drawName(g, view, number, name);
             number++;
         }
+    }
+
+    /// With the middle of its bottom at this place, in its real width, or wide enough to see.
+    private void drawPicture(Graphics2D g, View view, Picture picture, Point2D place) {
+        double width = pictureWidth(view, picture);
+        double scale = width / picture.image.getWidth();
+        Graphics2D copy = (Graphics2D) g.create();
+        copy.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        copy.drawImage(picture.image, new AffineTransform(scale, 0, 0, scale, place.getX() - width / 2,
+                place.getY() - scale * picture.image.getHeight()), null);
+        copy.dispose();
+    }
+
+    /// How many pixels wide a picture is.
+    double pictureWidth(View view, Picture picture) {
+        return Math.max(LEAST_PICTURE_PIXELS, picture.width * view.pixelsPerMeter * panZoom.zoom());
     }
 
     private static String clock(double seconds) {
@@ -303,6 +387,10 @@ public final class SimpleAnimation {
             }
         }
         return 10 * power;
+    }
+
+    /// What a ball looks like, and how wide that really is in meters.
+    record Picture(BufferedImage image, double width) {
     }
 
     /// Where a ball is at one moment, in seconds and meters.

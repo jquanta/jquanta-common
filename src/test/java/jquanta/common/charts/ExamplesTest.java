@@ -5,6 +5,7 @@ import org.jfree.data.xy.XYDataset;
 import org.junit.jupiter.api.Test;
 
 import java.awt.geom.Point2D;
+import java.awt.image.BufferedImage;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -90,6 +91,27 @@ public class ExamplesTest {
         assertEquals(MoonLandingExample.SLOW_SPEED, landing.positionAt("lander", end - 1).getY(), 1e-9, "slowly");
         assertEquals(MoonLandingExample.START_HEIGHT, landing.positionAt("lander", 0).getY(), 1e-9);
         assertEquals(MoonLandingExample.SLOW_HEIGHT, landing.positionAt("lander", end - 10).getY(), 1e-6);
+
+        // A big flame while it brakes, a smaller one while it holds its speed, and none on the ground
+        int braking = flame(landing.pictureAt("lander", 1).image());
+        int holding = flame(landing.pictureAt("lander", end - 1).image());
+        int landed = flame(landing.pictureAt("lander", end).image());
+        assertTrue(braking > holding, braking + " > " + holding);
+        assertTrue(holding > 0);
+        assertEquals(0, landed);
+        BufferedImage lander = landing.pictureAt("lander", end).image();
+        assertNotEquals(0, lander.getRGB(lander.getWidth() * 9 / 100, lander.getHeight() - 2) >>> 24, "the feet touch the ground");
+    }
+
+    /** How many pixels of the flame there are, between the legs below the engine. */
+    private static int flame(BufferedImage lander) {
+        int pixels = 0;
+        for (int y = lander.getHeight() * 78 / 100; y < lander.getHeight(); y++) {
+            for (int x = lander.getWidth() * 40 / 100; x < lander.getWidth() * 60 / 100; x++) {
+                pixels += (lander.getRGB(x, y) >>> 24) > 20 ? 1 : 0;
+            }
+        }
+        return pixels;
     }
 
     @Test
