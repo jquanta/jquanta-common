@@ -37,7 +37,6 @@ public class SolarSystemExample {
         solarSystem.setTail(hours(200 * HOURS_PER_DAY));
         solarSystem.setPlayingTime(new Duration(1, Duration.Unit.min));
         solarSystem.repeat();
-        solarSystem.allowZoom();
         return solarSystem;
     }
 

@@ -14,6 +14,7 @@ import java.awt.geom.Rectangle2D;
 import java.util.Arrays;
 import java.util.List;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
@@ -119,7 +120,7 @@ public class SimpleChartTest {
         SimpleChart chart = new SimpleChart("Falling");
         chart.addPoint("ball", ONE_SECOND, new Length(5, Length.Unit.m));
 
-        ChartPanel inside = Assertions.assertInstanceOf(ChartPanel.class, chart.inside());
+        ChartPanel inside = chartIn(chart.inside());
         Assertions.assertEquals("Falling", inside.getChart().getTitle().getText());
         Assertions.assertEquals(1, inside.getChart().getXYPlot().getDataset().getItemCount(0));
     }
@@ -345,8 +346,8 @@ public class SimpleChartTest {
     public void testAClosedWindowGetsNoNewPoints() throws Exception {
         SimpleChart chart = new SimpleChart("test");
         chart.addPoint("a", 0, 1);
-        ChartPanel closed = (ChartPanel) chart.inside();
-        ChartPanel open = (ChartPanel) chart.inside();
+        ChartPanel closed = chartIn(chart.inside());
+        ChartPanel open = chartIn(chart.inside());
         closed.removeNotify();
         chart.addPoint("a", 1, 2);
         waitForTheOpenChart(chart);
@@ -452,9 +453,10 @@ public class SimpleChartTest {
     }
 
     @Test
-    public void testNoZoomUnlessYouAllowIt() {
+    public void testNoZoomIfYouTurnItOff() {
         SimpleChart chart = new SimpleChart("test");
         chart.addPoint("a", 0, 1);
+        chart.noZoom();
         ChartPanel inside = Assertions.assertInstanceOf(ChartPanel.class, chart.inside());
 
         Assertions.assertFalse(inside.isDomainZoomable());
@@ -469,7 +471,6 @@ public class SimpleChartTest {
         for (int x = 0; x <= 100; x++) {
             chart.addPoint("a", x, x * x);
         }
-        chart.allowZoom();
         JPanel inside = Assertions.assertInstanceOf(JPanel.class, chart.inside());
         ChartPanel panel = Assertions.assertInstanceOf(ChartPanel.class, inside.getComponent(0));
         JPanel buttons = (JPanel) inside.getComponent(1);
@@ -508,6 +509,11 @@ public class SimpleChartTest {
                 onePixel(whole, area.getWidth()));
         Assertions.assertEquals(2000, plot.getRangeAxis().java2DToValue(y, area, plot.getRangeAxisEdge()),
                 onePixel(plot.getRangeAxis().getRange(), area.getHeight()), "JFreeChart rounds to a whole pixel");
+    }
+
+    /// The chart in the window, above the buttons for zooming.
+    private static ChartPanel chartIn(JComponent inside) {
+        return Assertions.assertInstanceOf(ChartPanel.class, inside.getComponent(0));
     }
 
     private static double onePixel(Range range, double pixels) {

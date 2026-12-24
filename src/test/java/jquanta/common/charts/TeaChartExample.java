@@ -32,7 +32,6 @@ public class TeaChartExample {
             tea.addPoint("tea", time, new Temperature(degrees, Temperature.Unit.degC));
             tea.addPoint("drinkable", time, new Temperature(DRINKABLE, Temperature.Unit.degC));
         }
-        tea.allowZoom();
         return tea;
     }
 }

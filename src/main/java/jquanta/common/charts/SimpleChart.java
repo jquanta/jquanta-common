@@ -44,7 +44,8 @@ import javax.swing.*;
 /// all at once, so even many points stay fast. You may add points from any thread; the window is always changed on the
 /// Swing thread.
 ///
-/// With [#allowZoom()], you can look closer at a part of the chart, for example where a line crosses a limit.
+/// You can zoom in to look closer at a part of the chart, for example where a line crosses a limit. [#noZoom()] turns
+/// that off.
 ///
 /// The real drawing is done by JFreeChart, see https://www.jfree.org/jfreechart/.
 public final class SimpleChart {
@@ -66,7 +67,7 @@ public final class SimpleChart {
 
     /// The charts in the windows, one for every [#show()] or [#createChart()].
     private final List<Live> shown = new ArrayList<>();
-    private boolean zoomable;
+    private boolean zoomable = true;
 
     private final Timer update = new Timer(MILLISECONDS_BETWEEN_UPDATES, tick -> updateTheOpenChart());
 
@@ -167,12 +168,12 @@ public final class SimpleChart {
         redraw();
     }
 
-    /// Lets you zoom in and out with the scroll wheel, toward the mouse, and zoom in on a part if you drag a box around it.
-    /// You move the chart if you drag it with Ctrl (Alt on a Mac). The keys +, - and 0, the arrow keys and the buttons below
-    /// the chart do the same. Without this, you always see the whole chart. Call it before [#show()]: it is for the windows
-    /// that open after it.
-    public synchronized void allowZoom() {
-        zoomable = true;
+    /// Always shows the whole chart. Without this, you can zoom in and out with the scroll wheel, toward the mouse, and
+    /// zoom in on a part if you drag a box around it. You move the chart if you drag it with Ctrl (Alt on a Mac). The keys
+    /// +, - and 0, the arrow keys and the buttons below the chart do the same. Call it before [#show()]: it is for the
+    /// windows that open after it.
+    public synchronized void noZoom() {
+        zoomable = false;
     }
 
     /// Opens a window with the chart. You may do this more than once: every window shows the same chart, and gets the new

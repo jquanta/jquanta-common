@@ -33,7 +33,7 @@ import javax.swing.*;
 /// ```
 ///
 /// There is no ground and no up or down here. The clock and the scale choose their own units, from meters to the distance between
-/// the Earth and the Sun. With [#allowZoom()], you can zoom in on the inner planets, or on a moon.
+/// the Earth and the Sun. You can zoom in on the inner planets, or on a moon. [#noZoom()] turns that off.
 public final class PlanetaryAnimation {
 
     static final Color SPACE = new Color(0x0B0E1A);
@@ -67,7 +67,7 @@ public final class PlanetaryAnimation {
     private boolean repeating;
     private LocalDate startDate;
     private Camera camera;
-    private boolean zoomable;
+    private boolean zoomable = true;
     /// How far you zoomed in and moved the picture, on top of the camera.
     final PanZoom panZoom = new PanZoom();
 
@@ -181,15 +181,16 @@ public final class PlanetaryAnimation {
         camera = null;
     }
 
-    /// Lets you zoom in and out with the scroll wheel, toward the mouse, and move the picture if you drag it. The keys +, - and
-    /// 0, the arrow keys and the buttons below the picture do the same.
+    /// Always shows what the animation chooses. Without this, you can zoom in and out with the scroll wheel, toward the
+    /// mouse, and move the picture if you drag it. The keys +, - and 0, the arrow keys and the buttons below the picture do
+    /// the same.
     ///
-    /// The animation still chooses what you see, as without this, also with [#followBodies()]. Your zoom comes on top of
-    /// that, and Reset goes back to it. The scale in the corner shows the real distance, also after you zoom. If the
-    /// distances are squeezed, it still says that they are not real.
-    public void allowZoom() {
+    /// The animation still chooses what you see, also with [#followBodies()]. Your zoom comes on top of that, and Reset
+    /// goes back to it. The scale in the corner shows the real distance, also after you zoom. If the distances are
+    /// squeezed, it still says that they are not real.
+    public void noZoom() {
         notShownYet();
-        zoomable = true;
+        zoomable = false;
     }
 
     private void notShownYet() {

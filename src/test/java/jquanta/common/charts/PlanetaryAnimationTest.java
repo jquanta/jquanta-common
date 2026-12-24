@@ -347,21 +347,21 @@ public class PlanetaryAnimationTest {
     }
 
     @Test
-    public void testNoZoomUnlessYouAllowIt() {
+    public void testZoomUnlessYouTurnItOff() {
         throwAway();
         PlanetaryAnimation.Player player = waitingPlayer();
         JPanel buttons = (JPanel) animation.inside(player).getComponent(1);
-        assertEquals(1, buttons.getComponentCount());
-        assertEquals(0, player.getMouseWheelListeners().length);
-
-        PlanetaryAnimation zoomable = new PlanetaryAnimation("zoom");
-        zoomable.addPoint("a", hours(0), km(0), km(0));
-        zoomable.allowZoom();
-        PlanetaryAnimation.Player other = zoomable.new Player();
-        JPanel more = (JPanel) zoomable.inside(other).getComponent(1);
         assertEquals(List.of("Again", "+", "\u2212", "Reset"),
-                Arrays.stream(more.getComponents()).map(button -> ((JButton) button).getText()).toList());
-        assertEquals(1, other.getMouseWheelListeners().length);
+                Arrays.stream(buttons.getComponents()).map(button -> ((JButton) button).getText()).toList());
+        assertEquals(1, player.getMouseWheelListeners().length);
+
+        PlanetaryAnimation fixed = new PlanetaryAnimation("no zoom");
+        fixed.addPoint("a", hours(0), km(0), km(0));
+        fixed.noZoom();
+        PlanetaryAnimation.Player other = fixed.new Player();
+        JPanel fewer = (JPanel) fixed.inside(other).getComponent(1);
+        assertEquals(1, fewer.getComponentCount());
+        assertEquals(0, other.getMouseWheelListeners().length);
     }
 
     @Test
