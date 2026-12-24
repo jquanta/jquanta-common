@@ -3,6 +3,8 @@ package jquanta.common.charts;
 import org.djunits.quantity.Angle;
 import org.djunits.quantity.Duration;
 import org.djunits.quantity.Length;
+import org.djunits.quantity.Mass;
+import org.djunits.quantity.Speed;
 import org.djunits.vecmat.d3.Vector3;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledIf;
@@ -105,6 +107,56 @@ public class WindowsTest {
         }
     }
 
+    @Test
+    public void testTheNewAnimationsOpenAndStopWhenYouCloseThem() throws Exception {
+        GridAnimation grid = new GridAnimation("grid new", 10, 10);
+        grid.setRule((cells, row, column) -> 1 - cells.get(row, column));
+        grid.addSlider("Chance", 0, 1, 0.5, "");
+        grid.show();
+        WaveAnimation wave = new WaveAnimation("wave new", Length.ZERO, ONE);
+        wave.addWave("a", (x, t) -> new Length(Math.sin(x.si + t.si), Length.Unit.m));
+        wave.show();
+        ParticleAnimation particles = new ParticleAnimation("particles new", ONE, ONE);
+        particles.addParticles("a", 10, Speed.ofSi(100));
+        particles.show();
+        HistogramAnimation histogram = new HistogramAnimation("histogram new");
+        histogram.setWholeNumbers(1, 6);
+        histogram.setExperiment(() -> 3);
+        histogram.show();
+        VectorFieldAnimation field = new VectorFieldAnimation("field new", 0, 1, 0, 1);
+        field.setField((x, y) -> new VectorFieldAnimation.Arrow(1, 0));
+        field.addParticle("a", 0, 0.5);
+        field.show();
+        List<JFrame> windows = new ArrayList<>();
+        try {
+            SwingUtilities.invokeAndWait(() -> { });
+            windows.addAll(Arrays.stream(Frame.getFrames()).filter(Frame::isVisible)
+                    .filter(frame -> frame.getTitle().endsWith(" new")).map(JFrame.class::cast).toList());
+            assertEquals(List.of("field new", "grid new", "histogram new", "particles new", "wave new"),
+                    windows.stream().map(Frame::getTitle).sorted().toList());
+            List<Timer> timers = new ArrayList<>();
+            for (JFrame window : windows) {
+                timers.addAll(timersIn(window.getContentPane()));
+            }
+            assertEquals(5, timers.size(), "one for each animation");
+            assertTrue(timers.stream().allMatch(Timer::isRunning), "the animations play");
+
+            refused("animation", () -> grid.set(0, 0, 1), () -> grid.setStepsPerSecond(2),
+                    () -> grid.addSlider("b", 0, 1, 0, ""));
+            refused("animation", () -> wave.addWave("b", (x, t) -> x), wave::showNodes, () -> wave.setPace(2));
+            refused("animation", () -> particles.addParticles("b", 1, Speed.ofSi(1)),
+                    () -> particles.setKind("a", Mass.ofSi(1), new Length(1, Length.Unit.m)), () -> particles.setSeed(1));
+            refused("animation", () -> histogram.add(1), histogram::showCounts, () -> histogram.setBins(0, 1, 2));
+            refused("animation", () -> field.addParticle("b", 0, 0), field::fieldIsAcceleration, () -> field.setArrows(5));
+
+            SwingUtilities.invokeAndWait(() -> windows.forEach(Window::dispose));
+            assertTrue(timers.stream().noneMatch(Timer::isRunning), "and stop when you close them");
+        } finally {
+            SwingUtilities.invokeAndWait(() -> Arrays.stream(Frame.getFrames())
+                    .filter(frame -> frame.getTitle().endsWith(" new")).forEach(Window::dispose));
+        }
+    }
+
     private static void refused(String what, Executable... changes) {
         for (Executable change : changes) {
             IllegalStateException refusal = assertThrows(IllegalStateException.class, change);
@@ -120,6 +172,7 @@ public class WindowsTest {
                 case SimpleAnimation.Player player -> timers.add(player.timer);
                 case PlanetaryAnimation.Player player -> timers.add(player.timer);
                 case Animation3D.Player player -> timers.add(player.timer);
+                case Stage stage -> timers.add(stage.timer);
                 case Container inner -> timers.addAll(timersIn(inner));
                 default -> { }
             }

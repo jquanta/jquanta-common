@@ -13,6 +13,13 @@ Every class works in three steps: create it, add points, show it. Add everything
 | `PlanetaryAnimation` | Stars, planets, moons and satellites |
 | `Animation3D` | Things that move in three directions |
 | `SimpleDrawing` | Shapes, without axes |
+| `GridAnimation` | A grid of cells that changes step by step with your rule, such as the Game of Life or measles in a town |
+| `WaveAnimation` | Waves along a line, their sum, and the places that never move |
+| `ParticleAnimation` | Particles that bounce in a box, off walls and off each other, and can react |
+| `HistogramAnimation` | A bar chart that fills up, value by value, such as the sums of two dice |
+| `VectorFieldAnimation` | A field of arrows, with particles that follow them |
+
+The six new animations can have 2 sliders below them, which change your program while it plays. Each has an example between the tests, such as `GridExample`.
 
 They are in the package `jquanta.common.charts`.
 
@@ -37,6 +44,7 @@ map.show();
 | `SimpleMap` | A window with a map, your lines, zones and places, and a panel with information if you want one |
 | `GeoCorridor` | A route on the Earth: how long is it, and how far away is a place? |
 | `GeoPlace` | One place on the Earth, with its latitude and longitude |
+| `MapAnimation` | Things that move on a map: a ship, a plane, or the waves of an earthquake. `MapAnimationExample` shows it |
 
 They are in the package `jquanta.common.maps`, since version 0.2.0. `MapExample`, between the tests, is the program above. Run it from your editor, or with:
 
@@ -75,7 +83,7 @@ To use them in your own program, add this to the `pom.xml` of your project:
 <dependency>
     <groupId>dev.jquanta</groupId>
     <artifactId>jquanta-common</artifactId>
-    <version>0.3.0</version>
+    <version>0.3.1</version>
 </dependency>
 ```
 

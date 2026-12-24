@@ -47,6 +47,36 @@ final class Shapes {
         return zone;
     }
 
+    /// Every point at this distance from the center, over the round Earth: the edge of a wave that spreads from there. On
+    /// the map, a large ring is not a circle, because the map stretches near the poles. Around a pole, the ring is an open
+    /// line from the left to the right side of the map.
+    static Path2D ring(GeoPlace center, double meters) {
+        Path2D ring = new Path2D.Double();
+        double angle = meters / Mercator.EARTH_RADIUS;
+        double latitude = Math.toRadians(center.latitude());
+        double longitude = Math.toRadians(center.longitude());
+        double previous = Mercator.x(center.longitude());
+        for (int i = 0; i <= CORNERS; i++) {
+            double bearing = 2 * Math.PI * i / CORNERS;
+            double to = Math.asin(Math.clamp(Math.sin(latitude) * Math.cos(angle)
+                    + Math.cos(latitude) * Math.sin(angle) * Math.cos(bearing), -1, 1));
+            double east = longitude + Math.atan2(Math.sin(bearing) * Math.sin(angle) * Math.cos(latitude),
+                    Math.cos(angle) - Math.sin(latitude) * Math.sin(to));
+            double x = Mercator.x(Math.toDegrees(east));
+            // The short way from the point before, also across the edge of the map
+            x -= Math.rint(x - previous);
+            previous = x;
+            add(ring, i == 0, x, Mercator.y(Math.toDegrees(to)));
+        }
+        return ring;
+    }
+
+    /// True if a ring with this center and distance goes around the North Pole or the South Pole.
+    static boolean aroundPole(GeoPlace center, double meters) {
+        double degrees = Math.toDegrees(meters / Mercator.EARTH_RADIUS);
+        return degrees > 90 - center.latitude() || degrees > 90 + center.latitude();
+    }
+
     private static List<Point> points(GeoCorridor corridor) {
         List<Point> points = new ArrayList<>();
         for (GeoPlace place : corridor.places()) {
