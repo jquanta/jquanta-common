@@ -11,12 +11,15 @@ import org.djunits.value.Value;
 import org.jfree.chart.ChartFactory;
 import org.jfree.chart.ChartPanel;
 import org.jfree.chart.JFreeChart;
+import org.jfree.chart.plot.XYPlot;
 import org.jfree.chart.renderer.xy.XYLineAndShapeRenderer;
 import org.jfree.data.xy.XYSeries;
 import org.jfree.data.xy.XYSeriesCollection;
 
 import java.awt.*;
 import java.awt.geom.Ellipse2D;
+import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -41,6 +44,9 @@ import javax.swing.*;
 /// all at once, so even many points stay fast. You may add points from any thread; the window is always changed on the
 /// Swing thread.
 ///
+/// You can zoom in to look closer at a part of the chart, for example where a line crosses a limit. [#noZoom()] turns
+/// that off.
+///
 /// The real drawing is done by JFreeChart, see https://www.jfree.org/jfreechart/.
 public final class SimpleChart {
 
@@ -61,6 +67,7 @@ public final class SimpleChart {
 
     /// The charts in the windows, one for every [#show()] or [#createChart()].
     private final List<Live> shown = new ArrayList<>();
+    private boolean zoomable = true;
 
     private final Timer update = new Timer(MILLISECONDS_BETWEEN_UPDATES, tick -> updateTheOpenChart());
 
@@ -161,21 +168,85 @@ public final class SimpleChart {
         redraw();
     }
 
+    /// Always shows the whole chart. Without this, you can zoom in and out with the scroll wheel, toward the mouse, and
+    /// zoom in on a part if you drag a box around it. You move the chart if you drag it with Ctrl (Alt on a Mac). The keys
+    /// +, - and 0, the arrow keys and the buttons below the chart do the same. Call it before [#show()]: it is for the
+    /// windows that open after it.
+    public synchronized void noZoom() {
+        zoomable = false;
+    }
+
     /// Opens a window with the chart. You may do this more than once: every window shows the same chart, and gets the new
     /// points. When all windows are closed and your main method is done, the program stops.
     public void show() {
         SwingUtilities.invokeLater(() -> Windows.open(title, inside(), 1024, 768));
     }
 
-    /// What the window shows: the chart, which you can zoom into with the mouse. When the window closes, the chart gets
-    /// no new points anymore.
+    /// What the window shows: the chart, and if you may zoom, the buttons for it below the chart. When the window closes, the
+    /// chart gets no new points anymore.
     JComponent inside() {
         JFreeChart chart = createChart();
-        return new ChartPanel(chart) {
+        boolean zoom;
+        synchronized (this) {
+            zoom = zoomable;
+        }
+        ChartPanel panel = new ChartPanel(chart, true, true, true, zoom, true) {
             @Override
             public void removeNotify() {
                 super.removeNotify();
                 forget(chart);
+            }
+        };
+        panel.setMouseZoomable(zoom);
+        if (!zoom) {
+            return panel;
+        }
+        XYPlot plot = chart.getXYPlot();
+        plot.setDomainPannable(true);
+        plot.setRangePannable(true);
+        panel.setMouseWheelEnabled(true);
+        panel.setZoomInFactor(1 / PanZoom.ZOOM_PER_KEY);
+        panel.setZoomOutFactor(PanZoom.ZOOM_PER_KEY);
+        // Otherwise the keys and buttons zoom around the middle of the axes, and not toward the point
+        panel.setZoomAroundAnchor(true);
+        Zoomable target = zoomTarget(panel);
+        PanZoom.addKeys(panel, target);
+        JPanel buttons = new JPanel();
+        PanZoom.buttons(panel, target).forEach(buttons::add);
+        JPanel inside = new JPanel(new BorderLayout());
+        inside.add(panel);
+        inside.add(buttons, BorderLayout.SOUTH);
+        return inside;
+    }
+
+    /// The keys and the buttons for zooming and moving, done by JFreeChart.
+    static Zoomable zoomTarget(ChartPanel panel) {
+        return new Zoomable() {
+            @Override
+            public void zoom(double factor, Point2D toward) {
+                if (factor > 1) {
+                    panel.zoomInBoth(toward.getX(), toward.getY());
+                } else if (factor < 1) {
+                    panel.zoomOutBoth(toward.getX(), toward.getY());
+                }
+            }
+
+            @Override
+            public void pan(double pixelsRight, double pixelsDown) {
+                Rectangle2D area = panel.getScreenDataArea();
+                if (area.getWidth() <= 0 || area.getHeight() <= 0) {
+                    return;
+                }
+                XYPlot plot = panel.getChart().getXYPlot();
+                Point2D middle = new Point2D.Double(area.getCenterX(), area.getCenterY());
+                // The same as when you drag the chart: the axes go the other way
+                plot.panDomainAxes(-pixelsRight / area.getWidth(), panel.getChartRenderingInfo().getPlotInfo(), middle);
+                plot.panRangeAxes(pixelsDown / area.getHeight(), panel.getChartRenderingInfo().getPlotInfo(), middle);
+            }
+
+            @Override
+            public void reset() {
+                panel.restoreAutoBounds();
             }
         };
     }

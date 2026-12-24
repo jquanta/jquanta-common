@@ -347,6 +347,98 @@ public class PlanetaryAnimationTest {
     }
 
     @Test
+    public void testZoomUnlessYouTurnItOff() {
+        throwAway();
+        PlanetaryAnimation.Player player = waitingPlayer();
+        JPanel buttons = (JPanel) animation.inside(player).getComponent(1);
+        assertEquals(List.of("Again", "+", "\u2212", "Reset"),
+                Arrays.stream(buttons.getComponents()).map(button -> ((JButton) button).getText()).toList());
+        assertEquals(1, player.getMouseWheelListeners().length);
+
+        PlanetaryAnimation fixed = new PlanetaryAnimation("no zoom");
+        fixed.addPoint("a", hours(0), km(0), km(0));
+        fixed.noZoom();
+        PlanetaryAnimation.Player other = fixed.new Player();
+        JPanel fewer = (JPanel) fixed.inside(other).getComponent(1);
+        assertEquals(1, fewer.getComponentCount());
+        assertEquals(0, other.getMouseWheelListeners().length);
+    }
+
+    @Test
+    public void testYourZoomComesOnTopOfTheCamera() {
+        throwAway();
+        double seconds = animation.end() / 3;
+        PlanetaryAnimation.View camera = animation.new View(WIDTH, HEIGHT, seconds);
+        double kilometer = camera.x(1000) - camera.x(0);
+        Point2D mouse = new Point2D.Double(300, 200);
+        Point2D underTheMouse = new Point2D.Double(
+                (mouse.getX() - camera.x(0)) / kilometer * 1000, (camera.y(0) - mouse.getY()) / kilometer * 1000);
+
+        animation.panZoom.zoom(4, mouse);
+        PlanetaryAnimation.View zoomed = animation.new View(WIDTH, HEIGHT, seconds);
+        assertEquals(4 * kilometer, zoomed.x(1000) - zoomed.x(0), 1e-9);
+        assertEquals(mouse.getX(), zoomed.x(underTheMouse.getX()), 1e-6, "what was under the mouse stays there");
+        assertEquals(mouse.getY(), zoomed.y(underTheMouse.getY()), 1e-6);
+        // Without zoom, the planet of 5 km is smaller than a dot
+        assertEquals(PlanetaryAnimation.DOT_RADIUS, camera.radius("planet"), 1e-9);
+        assertEquals(4 * 5 * kilometer, zoomed.radius("planet"), 1e-9, "real sizes grow along");
+
+        animation.panZoom.pan(50, -20);
+        PlanetaryAnimation.View moved = animation.new View(WIDTH, HEIGHT, seconds);
+        assertEquals(zoomed.x(0) + 50, moved.x(0), 1e-9);
+        assertEquals(zoomed.y(0) - 20, moved.y(0), 1e-9);
+
+        animation.panZoom.reset();
+        PlanetaryAnimation.View back = animation.new View(WIDTH, HEIGHT, seconds);
+        assertEquals(camera.x(1234), back.x(1234), 1e-9);
+        assertEquals(camera.y(-567), back.y(-567), 1e-9);
+    }
+
+    @Test
+    public void testTheScaleShowsTheZoomedDistance() {
+        throwAway();
+        PlanetaryAnimation.View camera = animation.new View(WIDTH, HEIGHT, 0);
+        double pixelsPerMeter = camera.x(1) - camera.x(0);
+        animation.panZoom.zoom(3, new Point2D.Double(WIDTH / 2.0, HEIGHT / 2.0));
+        BufferedImage zoomed = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+        animation.draw(zoomed.createGraphics(), WIDTH, HEIGHT, 0);
+
+        assertArrayEquals(scaleIn(scale(3 * pixelsPerMeter)), scaleIn(zoomed), "the scale for the zoomed meters");
+        assertFalse(Arrays.equals(scaleIn(scale(pixelsPerMeter)), scaleIn(zoomed)));
+    }
+
+    private static BufferedImage scale(double pixelsPerMeter) {
+        BufferedImage image = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = image.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+        PlanetaryAnimation.drawSky(g, WIDTH, HEIGHT);
+        PlanetaryAnimation.drawScale(g, WIDTH, HEIGHT, pixelsPerMeter);
+        return image;
+    }
+
+    /** Which pixels in the bottom left corner have the color of the scale. */
+    private static boolean[] scaleIn(BufferedImage image) {
+        int top = HEIGHT - PlanetaryAnimation.MARGIN - 40;
+        int[] corner = image.getRGB(PlanetaryAnimation.MARGIN - 4, top, 400, 40, null, 0, 400);
+        boolean[] soft = new boolean[corner.length];
+        for (int i = 0; i < corner.length; i++) {
+            soft[i] = corner[i] == PlanetaryAnimation.SOFT_TEXT.getRGB();
+        }
+        return soft;
+    }
+
+    @Test
+    public void testSqueezedAndZoomedStillSaysNotReal() {
+        animation.addPoint("a", hours(0), km(0), km(0));
+        animation.addPoint("b", hours(0), km(1000), km(0));
+        animation.squeezeDistances();
+        animation.panZoom.zoom(5, new Point2D.Double(100, 100));
+        assertTrue(softTextBottomLeft() > 20, "The distances are not real");
+    }
+
+    @Test
     public void testSqueezedDistancesSayTheyAreNotReal() {
         animation.addPoint("a", hours(0), km(0), km(0));
         animation.addPoint("b", hours(0), km(1000), km(0));
@@ -428,6 +520,74 @@ public class PlanetaryAnimationTest {
     }
 
     /** A player that doesn't really start before the test is over, so only the test moves it on. */
+    @Test
+    public void testAStarrySkyOnlyIfYouAskForIt() {
+        throwAway();
+        BufferedImage stars = Starfield.draw(WIDTH, HEIGHT);
+        BufferedImage plain = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+        animation.draw(plain.createGraphics(), WIDTH, HEIGHT, 0);
+        assertTrue(sameAsTheStars(plain, stars) < 0.3, "without showStars(), only a few faint stars");
+
+        animation.showStars();
+        BufferedImage starry = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+        animation.draw(starry.createGraphics(), WIDTH, HEIGHT, 0);
+        assertTrue(sameAsTheStars(starry, stars) > 0.9, "all stars, except behind the bodies and the text");
+
+        animation.panZoom.zoom(3, new Point2D.Double(300, 200));
+        animation.panZoom.pan(40, 30);
+        BufferedImage zoomed = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+        animation.draw(zoomed.createGraphics(), WIDTH, HEIGHT, 0);
+        assertTrue(sameAsTheStars(zoomed, stars) > 0.9, "the stars are far away, so they stand still");
+
+        assertSame(animation.starfield.image(WIDTH, HEIGHT), animation.starfield.image(WIDTH, HEIGHT), "drawn only once");
+        assertEquals(1200, animation.starfield.image(1200, HEIGHT).getWidth(), "and again for another size");
+    }
+
+    @Test
+    public void testTheStarsAreBrightAndFaintAndColored() {
+        BufferedImage stars = Starfield.draw(WIDTH, HEIGHT);
+        BufferedImage few = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+        PlanetaryAnimation.drawSky(few.createGraphics(), WIDTH, HEIGHT);
+        int space = PlanetaryAnimation.SPACE.getRGB();
+        int lit = 0;
+        int fewLit = 0;
+        int bright = 0;
+        int blue = 0;
+        int red = 0;
+        for (int x = 0; x < WIDTH; x++) {
+            for (int y = 0; y < HEIGHT; y++) {
+                Color color = new Color(stars.getRGB(x, y));
+                lit += stars.getRGB(x, y) != space ? 1 : 0;
+                fewLit += few.getRGB(x, y) != space ? 1 : 0;
+                bright += color.getGreen() > 200 ? 1 : 0;
+                blue += color.getBlue() > 150 && color.getBlue() > color.getRed() + 40 ? 1 : 0;
+                red += color.getRed() > 150 && color.getRed() > color.getBlue() + 40 ? 1 : 0;
+            }
+        }
+        assertTrue(lit > 5 * fewLit, lit + " pixels with stars, and " + fewLit + " without showStars()");
+        assertTrue(bright > 0, "a few bright stars");
+        assertTrue(blue > 0, "blue stars");
+        assertTrue(red > 0, "orange and red stars");
+        assertArrayEquals(stars.getRGB(0, 0, WIDTH, HEIGHT, null, 0, WIDTH),
+                Starfield.draw(WIDTH, HEIGHT).getRGB(0, 0, WIDTH, HEIGHT, null, 0, WIDTH), "the same every time");
+    }
+
+    /** Of the pixels where the sky has a star, the part that the picture shows as it is. */
+    private static double sameAsTheStars(BufferedImage picture, BufferedImage stars) {
+        int space = PlanetaryAnimation.SPACE.getRGB();
+        int lit = 0;
+        int same = 0;
+        for (int x = 0; x < stars.getWidth(); x++) {
+            for (int y = 0; y < stars.getHeight(); y++) {
+                if (stars.getRGB(x, y) != space) {
+                    lit++;
+                    same += picture.getRGB(x, y) == stars.getRGB(x, y) ? 1 : 0;
+                }
+            }
+        }
+        return (double) same / lit;
+    }
+
     private PlanetaryAnimation.Player waitingPlayer() {
         PlanetaryAnimation.Player player = animation.new Player();
         player.timer.setInitialDelay(3_600_000);

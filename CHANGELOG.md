@@ -4,7 +4,7 @@ Every version of JQuanta Common, newest first. The version on top, with "Not rel
 
 ## 0.4.0 (Not released yet)
 
-Six new animations: grids, waves, particles, histograms, vector fields and moving things on a map.
+Six new animations: grids, waves, particles, histograms, vector fields and moving things on a map, and zoom where you want it.
 
 ### Added
 
@@ -16,6 +16,16 @@ Six new animations: grids, waves, particles, histograms, vector fields and movin
 - `MapAnimation`: things that move on a map, from points at times, from a formula, or as a ring that grows, such as the waves of an earthquake. It works like `SimpleMap`.
 - `Slider`: every new animation can have 2 sliders below it, that change your program while it plays.
 - An example program for each new animation, between the tests, such as `GridExample` and `MapAnimationExample`.
+- Zoom in `SimpleChart`, `PlanetaryAnimation`, `SimpleAnimation` and `SimpleDrawing`: zoom with the wheel of your mouse toward the mouse, and drag to move. The keys + and -, the arrows and 0 work too, and so do the buttons +, - and Reset below the picture. Charts and planets zoom by default, and `noZoom()` turns it off. A `SimpleAnimation` or a `SimpleDrawing` zooms only after `allowZoom()`, so it stays simple for a beginner. In a `PlanetaryAnimation`, your zoom comes on top of what the animation chooses to show, and the scale still tells the real distance.
+- `Animation3D`, which always zooms, has the same keys and buttons now.
+- `PlanetaryAnimation.showStars()`: a sky full of stars behind the bodies, faint and bright, white, blue, yellow and red, with the band of the Milky Way. The stars stand still when you zoom or move. Without it, the sky has a few faint stars, as before. `SolarSystemExample` uses it.
+- `SimpleAnimation.showStars()`: the same sky full of stars behind the balls, with grey ground below them, as on the Moon. The text and the lines are light then, and the balls a little lighter. Without it, the background is white, as before. `MoonLandingExample` uses it.
+- `SimpleAnimation.setPicture()`: a ball can look like a rocket, a car or a lander. The picture has its real width, so it grows when you zoom in, but you can always see it. It can change at a time, for example when an engine stops.
+- `SolarSystemExample`, `MoonLandingExample` and `TeaChartExample`, between the tests: three examples where zooming in shows more, such as the inner planets next to Jupiter. In `MoonLandingExample`, a lander drawn in Java comes down, with a flame that shows how hard its engine pushes.
+
+### Changed
+
+- A `SimpleChart` window has the buttons +, - and Reset below the chart now, and zooms with the wheel of your mouse and the keys too. Dragging a box over it still zooms in. With `noZoom()`, you always see the whole chart.
 
 ## 0.3.1 (24 December 2026)
 

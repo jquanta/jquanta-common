@@ -219,6 +219,226 @@ public class SimpleAnimationTest {
     }
 
     @Test
+    public void testNoZoomUnlessYouAllowIt() {
+        animation.addPoint("a", seconds(0), meters(10));
+        animation.addPoint("a", seconds(10), meters(0));
+        SimpleAnimation.Player player = waitingPlayer();
+        JPanel buttons = (JPanel) animation.inside(player).getComponent(1);
+
+        Assertions.assertEquals(1, buttons.getComponentCount());
+        Assertions.assertEquals(0, player.getMouseWheelListeners().length);
+    }
+
+    @Test
+    public void testZoomButtons() {
+        animation.addPoint("a", seconds(0), meters(10));
+        animation.addPoint("a", seconds(10), meters(0));
+        animation.allowZoom();
+        SimpleAnimation.Player player = waitingPlayer();
+        JPanel inside = animation.inside(player);
+        JPanel buttons = (JPanel) inside.getComponent(1);
+
+        Assertions.assertSame(player, inside.getComponent(0));
+        Assertions.assertEquals("Again", ((JButton) buttons.getComponent(0)).getText());
+        Assertions.assertEquals("Reset", ((JButton) buttons.getComponent(3)).getText());
+        Assertions.assertEquals(1, player.getMouseWheelListeners().length);
+
+        BufferedImage before = painted(player, 600, 400);
+        ((JButton) buttons.getComponent(1)).doClick(0);
+        Assertions.assertFalse(sameImage(before, painted(player, 600, 400)), "+ zooms in");
+        ((JButton) buttons.getComponent(3)).doClick(0);
+        Assertions.assertTrue(sameImage(before, painted(player, 600, 400)), "Reset shows it as it was");
+    }
+
+    @Test
+    public void testZoomMakesAMeterLongerAndKeepsWhatIsUnderTheMouse() {
+        animation.addPoint("a", seconds(0), meters(0), meters(10));
+        animation.addPoint("a", seconds(1), meters(100), meters(0));
+        SimpleAnimation.View before = animation.new View(1000, 700);
+        double meter = before.x(5) - before.x(4);
+        double distance = before.metersAtX(300);
+        double height = before.metersAtY(200);
+        double meters = before.metersAtY(0) - before.metersAtY(700);
+
+        animation.panZoom.zoom(2, new Point2D.Double(300, 200));
+        SimpleAnimation.View after = animation.new View(1000, 700);
+
+        Assertions.assertEquals(2 * meter, after.x(5) - after.x(4), 1e-9);
+        Assertions.assertEquals(2 * meter, after.y(4) - after.y(5), 1e-9);
+        Assertions.assertEquals(distance, after.metersAtX(300), 1e-9);
+        Assertions.assertEquals(height, after.metersAtY(200), 1e-9);
+        Assertions.assertEquals(meters / 2, after.metersAtY(0) - after.metersAtY(700), 1e-9, "you see half as many meters");
+    }
+
+    @Test
+    public void testZoomedInFarTheGridStillHasLines() {
+        animation.addPoint("a", seconds(0), meters(0), meters(1000));
+        animation.addPoint("a", seconds(1), meters(1000), meters(0));
+        animation.panZoom.zoom(PanZoom.MOST_ZOOM, new Point2D.Double(300, 200));
+
+        BufferedImage image = new BufferedImage(600, 400, BufferedImage.TYPE_INT_RGB);
+        Assertions.assertDoesNotThrow(() -> animation.draw(image.createGraphics(), 600, 400, 0.5));
+        long grid = 0;
+        // Below the clock and above the names
+        for (int y = 70; y < 330; y++) {
+            Color color = new Color(image.getRGB(300, y));
+            boolean gray = color.getRed() == color.getGreen() && color.getGreen() == color.getBlue() && color.getRed() < 255;
+            grid += gray ? 1 : 0;
+        }
+        Assertions.assertTrue(grid > 0, "lines with heights, also between two lines of the whole picture");
+    }
+
+    @Test
+    public void testAPictureInsteadOfTheBall() {
+        animation.addPoint("a", seconds(0), meters(10));
+        animation.addPoint("a", seconds(10), meters(0));
+        animation.setPicture("a", block(Color.RED, 10, 20), new Length(2, Length.Unit.m));
+        SimpleAnimation.View view = animation.new View(1000, 700);
+        BufferedImage image = new BufferedImage(1000, 700, BufferedImage.TYPE_INT_RGB);
+        animation.draw(image.createGraphics(), 1000, 700, 5);
+
+        // A meter is 56 pixels, so the picture is 112 pixels wide and 224 high, with the ball at the middle of its bottom
+        Point2D ball = view.pixel(0, animation.positionAt("a", 5));
+        int red = Color.RED.getRGB();
+        Assertions.assertEquals(112, animation.pictureWidth(view, animation.pictureAt("a", 5)), 1e-9);
+        Assertions.assertEquals(red, image.getRGB((int) ball.getX(), (int) ball.getY() - 3));
+        Assertions.assertEquals(red, image.getRGB((int) ball.getX() - 53, (int) ball.getY() - 220));
+        Assertions.assertEquals(red, image.getRGB((int) ball.getX() + 53, (int) ball.getY() - 3));
+        Assertions.assertNotEquals(red, image.getRGB((int) ball.getX() + 60, (int) ball.getY() - 3), "not wider");
+        Assertions.assertNotEquals(red, image.getRGB((int) ball.getX(), (int) ball.getY() + 3), "nothing below the ball");
+        Assertions.assertNotEquals(SimpleChart.COLORS[0].getRGB(), image.getRGB((int) ball.getX(), (int) ball.getY() - 3),
+                "no dot");
+
+        animation.panZoom.zoom(2, new Point2D.Double(500, 350));
+        Assertions.assertEquals(224, animation.pictureWidth(view, animation.pictureAt("a", 5)), 1e-9, "it grows when you zoom");
+    }
+
+    @Test
+    public void testATinyPictureCanStillBeSeen() {
+        animation.addPoint("a", seconds(0), new Length(1, Length.Unit.km));
+        animation.setPicture("a", block(Color.RED, 10, 10), new Length(1, Length.Unit.cm));
+        SimpleAnimation.View view = animation.new View(1000, 700);
+        Assertions.assertEquals(SimpleAnimation.LEAST_PICTURE_PIXELS,
+                animation.pictureWidth(view, animation.pictureAt("a", 0)), 1e-9);
+    }
+
+    @Test
+    public void testAnotherPictureFromATime() {
+        animation.addPoint("a", seconds(0), meters(10));
+        animation.addPoint("a", seconds(10), meters(0));
+        BufferedImage flying = block(Color.RED, 10, 10);
+        BufferedImage landed = block(Color.BLUE, 10, 10);
+        animation.setPicture("a", seconds(2), flying, meters(1));
+        animation.setPicture("a", seconds(10), landed, meters(1));
+
+        Assertions.assertNull(animation.pictureAt("a", 1.9), "a dot before the first picture");
+        Assertions.assertSame(flying, animation.pictureAt("a", 2).image());
+        Assertions.assertSame(flying, animation.pictureAt("a", 9.9).image());
+        Assertions.assertSame(landed, animation.pictureAt("a", 10).image());
+
+        animation.setPicture("a", block(Color.GREEN, 10, 10), meters(1));
+        Assertions.assertNotNull(animation.pictureAt("a", 0), "without a time, from the start");
+    }
+
+    @Test
+    public void testPictureMistakes() {
+        animation.addPoint("a", seconds(0), meters(10));
+        IllegalArgumentException missing = Assertions.assertThrows(IllegalArgumentException.class,
+                () -> animation.setPicture("a", null, meters(1)));
+        Assertions.assertEquals("There is no picture for a. If you read it from a file, is it a PNG, JPEG or GIF file?",
+                missing.getMessage());
+        Assertions.assertThrows(IllegalArgumentException.class, () -> animation.setPicture("a", block(Color.RED, 1, 1), meters(0)));
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> animation.setPicture("a", seconds(Double.NaN), block(Color.RED, 1, 1), meters(1)));
+
+        animation.setPicture("b", block(Color.RED, 1, 1), meters(1));
+        IllegalStateException noBall = Assertions.assertThrows(IllegalStateException.class, animation::show);
+        Assertions.assertEquals("There is a picture for b, but no ball with that name. Is it the same name as in addPoint?",
+                noBall.getMessage());
+    }
+
+    /** A picture of one color. */
+    private static BufferedImage block(Color color, int width, int height) {
+        BufferedImage block = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = block.createGraphics();
+        g.setColor(color);
+        g.fillRect(0, 0, width, height);
+        g.dispose();
+        return block;
+    }
+
+    @Test
+    public void testStarsAndMoonGroundOnlyIfYouAskForIt() {
+        animation.addPoint("a", seconds(0), meters(10));
+        animation.addPoint("a", seconds(10), meters(0));
+        BufferedImage stars = Starfield.draw(1000, 700);
+        BufferedImage plain = new BufferedImage(1000, 700, BufferedImage.TYPE_INT_RGB);
+        animation.draw(plain.createGraphics(), 1000, 700, 0);
+        Assertions.assertEquals(Color.WHITE.getRGB(), plain.getRGB(5, 5), "without showStars(), a white background");
+        Assertions.assertTrue(sameAsTheStars(plain, stars, 700) < 0.01);
+
+        animation.showStars();
+        BufferedImage starry = new BufferedImage(1000, 700, BufferedImage.TYPE_INT_RGB);
+        animation.draw(starry.createGraphics(), 1000, 700, 0);
+        int ground = (int) animation.new View(1000, 700).y(0);
+        Assertions.assertTrue(sameAsTheStars(starry, stars, ground) > 0.9, "stars above the ground");
+        Assertions.assertTrue(sameAsTheStars(starry, stars, 700) < 0.98, "and no stars below it");
+        Color below = new Color(starry.getRGB(5, ground + 15));
+        Assertions.assertTrue(below.getRed() > 30 && below.getRed() < 90, "grey ground below: " + below);
+        Assertions.assertEquals(below.getRed(), below.getGreen(), 8, "grey, not green");
+
+        // The ball is a little lighter, so you see it on the dark sky
+        Color ball = animation.ballColor(0);
+        Assertions.assertTrue(ball.getRed() + ball.getGreen() + ball.getBlue() > sum(SimpleChart.COLORS[0]));
+        Point2D place = animation.new View(1000, 700).pixel(0, animation.positionAt("a", 0));
+        Assertions.assertEquals(ball.getRGB(), starry.getRGB((int) place.getX() + 8, (int) place.getY()));
+
+        animation.panZoom.zoom(3, new Point2D.Double(500, 350));
+        animation.panZoom.pan(40, -30);
+        BufferedImage zoomed = new BufferedImage(1000, 700, BufferedImage.TYPE_INT_RGB);
+        animation.draw(zoomed.createGraphics(), 1000, 700, 0);
+        int zoomedGround = (int) animation.new View(1000, 700).y(0);
+        Assertions.assertTrue(zoomedGround > ground, "the ground moves with the zoom");
+        Assertions.assertTrue(sameAsTheStars(zoomed, stars, zoomedGround) > 0.9, "the stars stand still");
+        Assertions.assertSame(animation.starfield.image(1000, 700), animation.starfield.image(1000, 700), "drawn only once");
+    }
+
+    @Test
+    public void testDarkButtonsBelowTheStars() {
+        animation.addPoint("a", seconds(0), meters(10));
+        animation.addPoint("a", seconds(10), meters(0));
+        Color usual = ((JPanel) animation.inside(waitingPlayer()).getComponent(1)).getBackground();
+        Assertions.assertNotEquals(PlanetaryAnimation.SPACE, usual);
+
+        SimpleAnimation starry = new SimpleAnimation("stars");
+        starry.addPoint("a", seconds(0), meters(10));
+        starry.showStars();
+        SimpleAnimation.Player player = starry.new Player();
+        player.timer.setInitialDelay(3_600_000);
+        Assertions.assertEquals(PlanetaryAnimation.SPACE, ((JPanel) starry.inside(player).getComponent(1)).getBackground());
+    }
+
+    /** Of the pixels above this row where the sky has a star, the part that the picture shows as it is. */
+    private static double sameAsTheStars(BufferedImage picture, BufferedImage stars, int rows) {
+        int space = PlanetaryAnimation.SPACE.getRGB();
+        int lit = 0;
+        int same = 0;
+        for (int x = 0; x < stars.getWidth(); x++) {
+            for (int y = 0; y < Math.min(rows, stars.getHeight()); y++) {
+                if (stars.getRGB(x, y) != space) {
+                    lit++;
+                    same += picture.getRGB(x, y) == stars.getRGB(x, y) ? 1 : 0;
+                }
+            }
+        }
+        return (double) same / lit;
+    }
+
+    private static int sum(Color color) {
+        return color.getRed() + color.getGreen() + color.getBlue();
+    }
+
+    @Test
     public void testThePlayerDrawsTheMomentItIsAt() {
         animation.addPoint("a", seconds(0), meters(0), meters(10));
         animation.addPoint("a", seconds(10), meters(10), meters(0));

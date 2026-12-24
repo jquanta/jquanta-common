@@ -3,6 +3,9 @@ package jquanta.common.charts;
 import org.junit.jupiter.api.Test;
 
 import java.awt.image.BufferedImage;
+import java.util.Arrays;
+import java.util.List;
+import javax.swing.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -56,6 +59,45 @@ public class SimpleDrawingTest {
             BufferedImage window = SimpleAnimationTest.painted(drawing.inside(), size[0], size[1]);
             assertTrue(SimpleAnimationTest.sameImage(drawing.createImage(size[0], size[1]), window));
         }
+    }
+
+    @Test
+    public void testNoZoomUnlessYouAllowIt() {
+        SimpleDrawing drawing = new SimpleDrawing("");
+        drawing.addDot("one", 7, 7);
+        JComponent inside = drawing.inside();
+
+        assertEquals(0, inside.getComponentCount(), "only the drawing, without buttons");
+        assertEquals(0, inside.getMouseWheelListeners().length);
+    }
+
+    @Test
+    public void testZoomIntoTheMiddle() {
+        SimpleDrawing drawing = new SimpleDrawing("");
+        drawing.addDot("bottom left", 0, 0);
+        drawing.addDot("top right", 10, 10);
+        drawing.addDot("middle", 5, 5);
+        drawing.allowZoom();
+        JComponent inside = drawing.inside();
+        inside.setSize(500, 560);
+        inside.doLayout();
+        JComponent picture = (JComponent) inside.getComponent(0);
+        JPanel buttons = (JPanel) inside.getComponent(1);
+        assertEquals(List.of("+", "\u2212", "Reset"),
+                Arrays.stream(buttons.getComponents()).map(button -> ((JButton) button).getText()).toList());
+        int width = picture.getWidth();
+        int height = picture.getHeight();
+        BufferedImage before = SimpleAnimationTest.painted(picture, width, height);
+
+        ((JButton) buttons.getComponent(0)).doClick(0);
+        BufferedImage zoomed = SimpleAnimationTest.painted(picture, width, height);
+        int middle = SimpleDrawing.COLORS[2].getRGB();
+        assertEquals(middle, zoomed.getRGB(width / 2, height / 2), "the middle stays in the middle");
+        assertFalse(SimpleAnimationTest.sameImage(before, zoomed));
+        assertTrue(SimpleAnimationTest.sameImage(drawing.createImage(width, height), zoomed), "the window shows the zoom");
+
+        ((JButton) buttons.getComponent(2)).doClick(0);
+        assertTrue(SimpleAnimationTest.sameImage(before, SimpleAnimationTest.painted(picture, width, height)));
     }
 
     @Test

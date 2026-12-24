@@ -276,6 +276,34 @@ public class Animation3DTest {
     }
 
     @Test
+    public void testZoomKeysAndButtons() {
+        cube();
+        animation.turnCamera(degrees(0));
+        Animation3D.Player player = waitingPlayer();
+        JPanel buttons = (JPanel) animation.inside(player).getComponent(1);
+        assertEquals(List.of("Again", "+", "\u2212", "Reset"),
+                java.util.Arrays.stream(buttons.getComponents()).map(button -> ((JButton) button).getText()).toList());
+        animation.drag(40, 0);
+        double apart = pixel(0, 1, 0).distance(pixel(0, 0, 0));
+        Point2D middle = pixel(0, 0, 0);
+        Point2D turned = pixel(1, 0, 0);
+
+        ((JButton) buttons.getComponent(1)).doClick(0);
+        assertEquals(PanZoom.ZOOM_PER_KEY * apart, pixel(0, 1, 0).distance(pixel(0, 0, 0)), 1e-9);
+        PanZoomTest.press(player, KeyStroke.getKeyStroke('-'));
+        assertEquals(apart, pixel(0, 1, 0).distance(pixel(0, 0, 0)), 1e-9);
+        PanZoomTest.press(player, KeyStroke.getKeyStroke("LEFT"));
+        assertEquals(middle.getX() + PanZoom.PIXELS_PER_KEY, pixel(0, 0, 0).getX(), 1e-9);
+        animation.zoom(3);
+        animation.pan(10, 5);
+
+        ((JButton) buttons.getComponent(3)).doClick(0);
+        assertEquals(0, pixel(0, 0, 0).distance(middle), 1e-9, "Reset puts it back in the middle");
+        assertEquals(apart, pixel(0, 1, 0).distance(pixel(0, 0, 0)), 1e-9);
+        assertEquals(0, pixel(1, 0, 0).distance(turned), 1e-9, "but it stays turned the way you turned it");
+    }
+
+    @Test
     public void testTheMouse() {
         cube();
         animation.turnCamera(degrees(0));

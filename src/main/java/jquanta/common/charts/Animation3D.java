@@ -34,7 +34,8 @@ import javax.swing.*;
 ///
 /// The z-axis points up. What is far away is smaller, and things can hide behind each other. The camera slowly goes around, because
 /// that's how you see what is in front. You can also drag the picture with your mouse to look from another side, zoom with the
-/// scroll wheel, and move the picture if you drag it with the right mouse button or with Shift.
+/// scroll wheel, and move the picture if you drag it with the right mouse button or with Shift. The keys +, - and 0, the arrow
+/// keys and the buttons below the picture zoom and move it too.
 ///
 /// The map of the Earth is a smaller version of the Blue Marble of NASA Earth Observatory. It is in the public domain.
 public final class Animation3D {
@@ -224,6 +225,9 @@ public final class Animation3D {
         JPanel buttons = new JPanel();
         buttons.setBackground(PlanetaryAnimation.SPACE);
         buttons.add(again);
+        Zoomable target = zoomTarget();
+        PanZoom.addKeys(player, target);
+        PanZoom.buttons(player, target).forEach(buttons::add);
 
         JPanel inside = new JPanel(new BorderLayout());
         inside.add(player);
@@ -260,6 +264,33 @@ public final class Animation3D {
     void pan(int pixelsRight, int pixelsDown) {
         panRight += pixelsRight;
         panDown += pixelsDown;
+    }
+
+    /// Back to the zoom and the place of the start. The camera stays where you turned it.
+    void resetZoom() {
+        zoom = 1;
+        panRight = 0;
+        panDown = 0;
+    }
+
+    /// The keys and the buttons for zooming and moving. They zoom around the middle of the window, like the scroll wheel.
+    private Zoomable zoomTarget() {
+        return new Zoomable() {
+            @Override
+            public void zoom(double factor, Point2D toward) {
+                Animation3D.this.zoom(factor);
+            }
+
+            @Override
+            public void pan(double pixelsRight, double pixelsDown) {
+                Animation3D.this.pan((int) pixelsRight, (int) pixelsDown);
+            }
+
+            @Override
+            public void reset() {
+                resetZoom();
+            }
+        };
     }
 
     private static double straightUpAtMost(double angle) {
