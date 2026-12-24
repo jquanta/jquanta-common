@@ -43,8 +43,16 @@ class MapView extends JXMapViewer {
         }
     }
 
-    /// A line is drawn, a zone is filled, and a place is a dot with its name next to it.
-    enum Kind { LINE, ZONE, PLACE }
+    /// A line is drawn, a zone is filled, and a place is a dot with its name next to it. Something that moves is drawn by
+    /// the [Overlay]: its layer only gives it a place in the legend, and the room that it needs when the map starts.
+    enum Kind { LINE, ZONE, PLACE, MOVING }
+
+    /// Draws what moves, on top of the layers. [MapAnimation] sets it.
+    interface Overlay {
+
+        /// Draws it, with this transform from the coordinates of Mercator to pixels on the screen.
+        void draw(Graphics2D g, AffineTransform toScreen);
+    }
 
     /// The size of the dot of a place, in pixels.
     static final int PLACE_RADIUS = 6;
@@ -56,6 +64,7 @@ class MapView extends JXMapViewer {
     private static final Color EMPTY = new Color(0xEEECE8);
 
     private final List<Layer> layers;
+    private Overlay overlay;
     private double wheel;
     private long lastWheelZoom;
 
@@ -82,6 +91,11 @@ class MapView extends JXMapViewer {
         };
         addMouseListener(zoom);
         addMouseWheelListener(zoom);
+    }
+
+    /// Draws this on top of the layers, every time that the map is drawn.
+    void setOverlay(Overlay overlay) {
+        this.overlay = overlay;
     }
 
     /// Shows the map of this source. You keep looking at the same place.
@@ -238,6 +252,9 @@ class MapView extends JXMapViewer {
         for (int shift = -1; shift <= 1; shift++) {
             AffineTransform toScreen = new AffineTransform(world, 0, 0, world, shift * world - view.x, -view.y);
             for (Layer layer : layers) {
+                if (layer.kind() == Kind.MOVING) {
+                    continue;
+                }
                 Shape shape = toScreen.createTransformedShape(layer.shape());
                 if (layer.kind() == Kind.PLACE) {
                     drawPlace(g, layer, shape.getBounds2D());
@@ -253,31 +270,40 @@ class MapView extends JXMapViewer {
                     g.draw(shape);
                 }
             }
+            if (overlay != null) {
+                overlay.draw(g, toScreen);
+            }
         }
         g.dispose();
     }
 
     /// A dot with a white edge, and the name next to it, so you can read it on every map.
     private static void drawPlace(Graphics2D g, Layer layer, Rectangle2D where) {
-        double x = where.getCenterX();
-        double y = where.getCenterY();
-        int r = PLACE_RADIUS;
+        drawDot(g, where.getCenterX(), where.getCenterY(), layer.color(), PLACE_RADIUS);
+        drawName(g, layer.name(), where.getCenterX() + PLACE_RADIUS + 5, where.getCenterY() + 5);
+    }
+
+    /// A dot with a white edge, so you can see it on every map.
+    static void drawDot(Graphics2D g, double x, double y, Color color, int r) {
         g.setColor(Color.WHITE);
         g.fill(new Ellipse2D.Double(x - r - 2, y - r - 2, 2 * r + 4, 2 * r + 4));
-        g.setColor(layer.color());
+        g.setColor(color);
         g.fill(new Ellipse2D.Double(x - r, y - r, 2 * r, 2 * r));
+    }
 
+    /// A name in black with a white edge, so you can read it on every map.
+    static void drawName(Graphics2D g, String name, double x, double y) {
         g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
-        float textX = (float) x + r + 5;
-        float textY = (float) y + 5;
+        float textX = (float) x;
+        float textY = (float) y;
         g.setColor(withAlpha(Color.WHITE, 220));
         for (int right = -1; right <= 1; right++) {
             for (int down = -1; down <= 1; down++) {
-                g.drawString(layer.name(), textX + right, textY + down);
+                g.drawString(name, textX + right, textY + down);
             }
         }
         g.setColor(Color.BLACK);
-        g.drawString(layer.name(), textX, textY);
+        g.drawString(name, textX, textY);
     }
 
     static Color withAlpha(Color color, int alpha) {

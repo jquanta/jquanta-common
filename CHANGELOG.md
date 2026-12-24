@@ -2,6 +2,21 @@
 
 Every version of JQuanta Common, newest first. The version on top, with "Not released yet", is the one that is being made: add a line there for every change that you notice when you use it. Start a version with one sentence that sums it up: the page Development shows it on the line of that version.
 
+## 0.4.0 (Not released yet)
+
+Six new animations: grids, waves, particles, histograms, vector fields and moving things on a map.
+
+### Added
+
+- `GridAnimation`: a grid of cells that changes step by step with a rule, such as the Game of Life or measles in a town. Each number can have its own color and name, and the legend counts the cells. Without colors, it is a heat map.
+- `WaveAnimation`: waves along a line, such as a string or a rope. It can show their sum, and the places that never move: the nodes of a standing wave.
+- `ParticleAnimation`: particles that fly through a box and bounce off the sides, off walls and off each other, with all their energy and momentum. Two particles that bump into each other can react, such as A and B that become AB.
+- `HistogramAnimation`: a bar chart that fills up, value by value, from your values or from an experiment such as two dice. It can show the chances that you calculated, so you can compare.
+- `VectorFieldAnimation`: a field of arrows, such as a slope field, with particles that follow the arrows. The arrows can also be an acceleration, like gravity.
+- `MapAnimation`: things that move on a map, from points at times, from a formula, or as a ring that grows, such as the waves of an earthquake. It works like `SimpleMap`.
+- `Slider`: every new animation can have 2 sliders below it, that change your program while it plays.
+- An example program for each new animation, between the tests, such as `GridExample` and `MapAnimationExample`.
+
 ## 0.3.1 (24 December 2026)
 
 A map across the date line now starts where everything fits.

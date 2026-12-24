@@ -251,7 +251,7 @@ class MapPanel extends JPanel {
                     graphics.setColor(layer.color());
                     graphics.fillRect(x, y + 5, getIconWidth(), 4);
                 }
-                case PLACE -> {
+                case PLACE, MOVING -> {
                     graphics.setColor(layer.color());
                     int size = 2 * MapView.PLACE_RADIUS;
                     graphics.fillOval(x + (getIconWidth() - size) / 2, y + (getIconHeight() - size) / 2, size, size);
