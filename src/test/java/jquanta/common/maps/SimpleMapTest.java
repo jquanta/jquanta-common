@@ -6,14 +6,18 @@ import org.junit.jupiter.api.condition.DisabledIf;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
 import org.jxmapviewer.cache.LocalCache;
+import org.jxmapviewer.viewer.GeoPosition;
 
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Graphics2D;
 import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
+import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
@@ -222,6 +226,117 @@ public class SimpleMapTest {
             assertEquals("This map is shown already, so it can't change anymore. Add everything before show().",
                     refusal.getMessage());
         }
+    }
+
+    @Test
+    public void testPlacesOnBothSidesOfTheDateLineFit() {
+        for (GeoCorridor flight : List.of(greatCircle(VANCOUVER, TOKYO), greatCircle(TOKYO, VANCOUVER))) {
+            SimpleMap map = new SimpleMap("");
+            map.addBuffer("zone", flight, new Length(100, Length.Unit.km));
+            map.addCorridor("flight", flight);
+            map.addPlace("Vancouver", VANCOUVER);
+            map.addPlace("Tokyo", TOKYO);
+            MapView view = map.panel(800, 600, MapSource.OPENSTREETMAP, NO_TILES).map;
+            // A quarter of the world: in 800 pixels, that is one step closer than the whole world
+            assertEquals(MapSource.FARTHEST - 1, view.getZoom(), "not the whole world");
+            assertTrue(isVisible(view, VANCOUVER), "Vancouver");
+            assertTrue(isVisible(view, TOKYO), "Tokyo");
+            // The middle is above the Pacific Ocean, not above the Atlantic Ocean
+            assertTrue(Math.abs(view.place().longitude()) > 150, "the middle is at " + view.place());
+
+            BufferedImage image = image(map);
+            assertTrue(contains(image, SimpleMap.COLORS[2]), "the dot of Vancouver");
+            assertTrue(contains(image, SimpleMap.COLORS[3]), "the dot of Tokyo");
+        }
+    }
+
+    @Test
+    public void testOnlyPlacesOnBothSidesOfTheDateLineFit() {
+        SimpleMap map = new SimpleMap("");
+        map.addPlace("Vancouver", VANCOUVER);
+        map.addPlace("Tokyo", TOKYO);
+        MapView view = map.panel(800, 600, MapSource.OPENSTREETMAP, NO_TILES).map;
+        assertTrue(isVisible(view, VANCOUVER) && isVisible(view, TOKYO));
+        assertTrue(Math.abs(view.place().longitude()) > 150, "the short way, over the Pacific: " + view.place());
+    }
+
+    @Test
+    public void testAMapAwayFromTheDateLineFitsAsBefore() {
+        // A route, a zone and two places, all in the Netherlands
+        GeoCorridor dike = GeoCorridor.fromResource("/routes/afsluitdijk.csv");
+        SimpleMap map = new SimpleMap("");
+        map.addBuffer("zone", dike, new Length(2, Length.Unit.km));
+        map.addCorridor("dike", dike);
+        map.addPlace("Utrecht", new GeoPlace(52.09, 5.12));
+        map.addPlace("Den Helder", new GeoPlace(52.96, 4.76));
+        MapView view = map.panel(800, 600, MapSource.OPENSTREETMAP, NO_TILES).map;
+        // The union of everything, as fit() always did
+        Rectangle2D all = Shapes.zone(dike, 2000).getBounds2D();
+        all.add(new Point2D.Double(Mercator.x(5.12), Mercator.y(52.09)));
+        all.add(new Point2D.Double(Mercator.x(4.76), Mercator.y(52.96)));
+        assertTrue(all.getMaxY() == Mercator.y(52.09), "Utrecht is the south end");
+        double west = all.getMinX();
+        double east = all.getMaxX();
+        double north = all.getMinY();
+        double south = all.getMaxY();
+        double world = MapSource.LARGEST_WORLD >> view.getZoom();
+        assertEquals((west + east) / 2 * world, view.getCenter().getX(), 1e-6);
+        assertEquals((north + south) / 2 * world, view.getCenter().getY(), 1e-6);
+        assertTrue((east - west) * world <= 800 - 120 && (south - north) * world <= 600 - 120);
+        assertTrue((east - west) * world > (800 - 120) / 2.0 || (south - north) * world > (600 - 120) / 2.0,
+                "one step closer, it would not fit");
+    }
+
+    private static final GeoPlace VANCOUVER = new GeoPlace(49.19472, -123.18250);
+    private static final GeoPlace TOKYO = new GeoPlace(35.55333, 139.78111);
+
+    /// The shortest way over the Earth, in 50 steps.
+    private static GeoCorridor greatCircle(GeoPlace from, GeoPlace to) {
+        double[] a = vector(from);
+        double[] b = vector(to);
+        double angle = Math.acos(a[0] * b[0] + a[1] * b[1] + a[2] * b[2]);
+        List<GeoPlace> places = new ArrayList<>();
+        for (int i = 0; i <= 50; i++) {
+            double f = i / 50.0;
+            double wa = Math.sin((1 - f) * angle) / Math.sin(angle);
+            double wb = Math.sin(f * angle) / Math.sin(angle);
+            double x = wa * a[0] + wb * b[0];
+            double y = wa * a[1] + wb * b[1];
+            double z = wa * a[2] + wb * b[2];
+            places.add(new GeoPlace(Math.toDegrees(Math.atan2(z, Math.hypot(x, y))), Math.toDegrees(Math.atan2(y, x))));
+        }
+        return new GeoCorridor(places);
+    }
+
+    private static double[] vector(GeoPlace place) {
+        double latitude = Math.toRadians(place.latitude());
+        double longitude = Math.toRadians(place.longitude());
+        return new double[] {Math.cos(latitude) * Math.cos(longitude), Math.cos(latitude) * Math.sin(longitude), Math.sin(latitude)};
+    }
+
+    /// In the window, in one of the copies of the world next to each other.
+    private static boolean isVisible(MapView view, GeoPlace place) {
+        Point2D pixel = view.getTileFactory().geoToPixel(
+                new GeoPosition(place.latitude(), place.longitude()), view.getZoom());
+        Rectangle window = view.getViewportBounds();
+        double world = MapSource.LARGEST_WORLD >> view.getZoom();
+        for (int copy = -1; copy <= 1; copy++) {
+            if (window.contains(pixel.getX() + copy * world, pixel.getY())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean contains(BufferedImage image, Color color) {
+        for (int x = 0; x < image.getWidth(); x++) {
+            for (int y = 0; y < image.getHeight(); y++) {
+                if (image.getRGB(x, y) == color.getRGB()) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static BufferedImage swatch(JComponent legend, int number) {

@@ -96,8 +96,7 @@ class MapView extends JXMapViewer {
 
     /// Goes to the place where all layers fit. Without layers, it shows the whole world.
     void fit() {
-        Rectangle2D all = layers.stream().map(layer -> layer.shape().getBounds2D())
-                .reduce(Rectangle2D::createUnion).orElse(new Rectangle2D.Double(0, 0.1, 1, 0.8));
+        Rectangle2D all = bounds(layers.stream().map(layer -> layer.shape().getBounds2D()).toList());
         int zoom = CLOSEST_START;
         while (zoom < MapSource.FARTHEST && (all.getWidth() * world(zoom) > getWidth() - 2 * BORDER
                 || all.getHeight() * world(zoom) > getHeight() - 2 * BORDER)) {
@@ -105,6 +104,44 @@ class MapView extends JXMapViewer {
         }
         setZoom(zoom);
         setCenter(new Point2D.Double(all.getCenterX() * world(zoom), all.getCenterY() * world(zoom)));
+    }
+
+    /// The smallest rectangle around all these rectangles, in the coordinates of Mercator. Without rectangles, it is
+    /// the whole world.
+    ///
+    /// The world repeats itself to the left and to the right, so a rectangle may also lie one or more whole worlds
+    /// further. That matters at the line between 180 and -180 degrees. A place is always between x = 0 and x = 1, but a
+    /// route goes the short way, and can go past x = 0 or x = 1 (see [Shapes]). Tokyo is at x = 0.89, and a flight from
+    /// Vancouver (x = 0.16) to Tokyo ends at x = -0.11: the same place, one world to the left. The plain union of the
+    /// two is the whole world. So each rectangle is moved by whole worlds, in the way that makes the union narrowest.
+    ///
+    /// The narrowest union begins at the left side of one of the rectangles. So for each of those left sides, every
+    /// rectangle is moved to its first copy at or right of it. Then the first rectangle goes back to where it was. When
+    /// the plain union is already the narrowest, that is the answer, as it always was.
+    static Rectangle2D bounds(List<Rectangle2D> rectangles) {
+        if (rectangles.isEmpty()) {
+            return new Rectangle2D.Double(0, 0.1, 1, 0.8);
+        }
+        Rectangle2D best = rectangles.stream().reduce(Rectangle2D::createUnion).orElseThrow();
+        for (Rectangle2D start : rectangles) {
+            Rectangle2D union = null;
+            for (Rectangle2D rectangle : rectangles) {
+                double worlds = Math.ceil(start.getMinX() - rectangle.getMinX());
+                Rectangle2D moved = moved(rectangle, worlds);
+                union = union == null ? moved : union.createUnion(moved);
+            }
+            // Back, so that the first rectangle is where it was
+            union = moved(union, -Math.ceil(start.getMinX() - rectangles.getFirst().getMinX()));
+            // Only when it is really narrower: a tiny difference from rounding is no reason to move
+            if (union.getWidth() < best.getWidth() - 1e-9) {
+                best = union;
+            }
+        }
+        return best;
+    }
+
+    private static Rectangle2D moved(Rectangle2D rectangle, double worlds) {
+        return new Rectangle2D.Double(rectangle.getX() + worlds, rectangle.getY(), rectangle.getWidth(), rectangle.getHeight());
     }
 
     /// How many pixels wide the whole world is.
