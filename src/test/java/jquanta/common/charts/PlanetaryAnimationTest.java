@@ -520,6 +520,74 @@ public class PlanetaryAnimationTest {
     }
 
     /** A player that doesn't really start before the test is over, so only the test moves it on. */
+    @Test
+    public void testAStarrySkyOnlyIfYouAskForIt() {
+        throwAway();
+        BufferedImage stars = PlanetaryAnimation.drawStarfield(WIDTH, HEIGHT);
+        BufferedImage plain = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+        animation.draw(plain.createGraphics(), WIDTH, HEIGHT, 0);
+        assertTrue(sameAsTheStars(plain, stars) < 0.3, "without showStars(), only a few faint stars");
+
+        animation.showStars();
+        BufferedImage starry = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+        animation.draw(starry.createGraphics(), WIDTH, HEIGHT, 0);
+        assertTrue(sameAsTheStars(starry, stars) > 0.9, "all stars, except behind the bodies and the text");
+
+        animation.panZoom.zoom(3, new Point2D.Double(300, 200));
+        animation.panZoom.pan(40, 30);
+        BufferedImage zoomed = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+        animation.draw(zoomed.createGraphics(), WIDTH, HEIGHT, 0);
+        assertTrue(sameAsTheStars(zoomed, stars) > 0.9, "the stars are far away, so they stand still");
+
+        assertSame(animation.starfield(WIDTH, HEIGHT), animation.starfield(WIDTH, HEIGHT), "drawn only once");
+        assertEquals(1200, animation.starfield(1200, HEIGHT).getWidth(), "and again for another size");
+    }
+
+    @Test
+    public void testTheStarsAreBrightAndFaintAndColored() {
+        BufferedImage stars = PlanetaryAnimation.drawStarfield(WIDTH, HEIGHT);
+        BufferedImage few = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
+        PlanetaryAnimation.drawSky(few.createGraphics(), WIDTH, HEIGHT);
+        int space = PlanetaryAnimation.SPACE.getRGB();
+        int lit = 0;
+        int fewLit = 0;
+        int bright = 0;
+        int blue = 0;
+        int red = 0;
+        for (int x = 0; x < WIDTH; x++) {
+            for (int y = 0; y < HEIGHT; y++) {
+                Color color = new Color(stars.getRGB(x, y));
+                lit += stars.getRGB(x, y) != space ? 1 : 0;
+                fewLit += few.getRGB(x, y) != space ? 1 : 0;
+                bright += color.getGreen() > 200 ? 1 : 0;
+                blue += color.getBlue() > 150 && color.getBlue() > color.getRed() + 40 ? 1 : 0;
+                red += color.getRed() > 150 && color.getRed() > color.getBlue() + 40 ? 1 : 0;
+            }
+        }
+        assertTrue(lit > 5 * fewLit, lit + " pixels with stars, and " + fewLit + " without showStars()");
+        assertTrue(bright > 0, "a few bright stars");
+        assertTrue(blue > 0, "blue stars");
+        assertTrue(red > 0, "orange and red stars");
+        assertArrayEquals(stars.getRGB(0, 0, WIDTH, HEIGHT, null, 0, WIDTH),
+                PlanetaryAnimation.drawStarfield(WIDTH, HEIGHT).getRGB(0, 0, WIDTH, HEIGHT, null, 0, WIDTH), "the same every time");
+    }
+
+    /** Of the pixels where the sky has a star, the part that the picture shows as it is. */
+    private static double sameAsTheStars(BufferedImage picture, BufferedImage stars) {
+        int space = PlanetaryAnimation.SPACE.getRGB();
+        int lit = 0;
+        int same = 0;
+        for (int x = 0; x < stars.getWidth(); x++) {
+            for (int y = 0; y < stars.getHeight(); y++) {
+                if (stars.getRGB(x, y) != space) {
+                    lit++;
+                    same += picture.getRGB(x, y) == stars.getRGB(x, y) ? 1 : 0;
+                }
+            }
+        }
+        return (double) same / lit;
+    }
+
     private PlanetaryAnimation.Player waitingPlayer() {
         PlanetaryAnimation.Player player = animation.new Player();
         player.timer.setInitialDelay(3_600_000);

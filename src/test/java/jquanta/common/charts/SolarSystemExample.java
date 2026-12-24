@@ -8,7 +8,7 @@ import java.awt.*;
 /**
  * The Sun and the planets from Mercury to Jupiter, at their real distances. Jupiter is so far away that the inner planets
  * are close to the Sun: zoom in with the scroll wheel or the + button to see them go around. Run it to see what
- * PlanetaryAnimation and its zoom can do. The real orbits are a little oval; here they are circles.
+ * PlanetaryAnimation, its zoom and its stars can do. The real orbits are a little oval; here they are circles.
  */
 public class SolarSystemExample {
 
@@ -37,6 +37,7 @@ public class SolarSystemExample {
         solarSystem.setTail(hours(200 * HOURS_PER_DAY));
         solarSystem.setPlayingTime(new Duration(1, Duration.Unit.min));
         solarSystem.repeat();
+        solarSystem.showStars();
         return solarSystem;
     }
 
