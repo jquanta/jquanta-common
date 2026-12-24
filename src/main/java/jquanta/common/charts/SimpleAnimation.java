@@ -35,7 +35,8 @@ import javax.swing.*;
 ///
 /// With [#allowZoom()], you can look closer: zoom with the scroll wheel, and drag the picture with the mouse. With
 /// [#setPicture(String, BufferedImage, Length)], a ball can look like a rocket, a car or a lander. With [#showStars()], it
-/// happens in space or on the Moon, below a sky full of stars.
+/// happens in space or on the Moon, below a sky full of stars, and with [#showSky()] on the Earth, below a blue sky that
+/// gets dark high up.
 public final class SimpleAnimation {
 
     private static final int MARGIN = 70;
@@ -52,6 +53,14 @@ public final class SimpleAnimation {
     private static final Color MOON_GROUND = new Color(0xA9A9B0);
     private static final Color MOON_SURFACE = new Color(0x2B2B31);
     private static final Color NIGHT_LINE = new Color(0x262C40);
+    /// Below the sky, the ground is sand and earth.
+    private static final Color EARTH = new Color(0x8A7A5C);
+    private static final Color HORIZON = new Color(0xC4DCF0);
+    private static final Color BLUE_SKY = new Color(0x3F7FC8);
+    /// How high the air gets thinner by a factor e, about 8 km on the Earth.
+    static final double AIR_SCALE_HEIGHT = 8000;
+    private static final Color SKY_LINE = new Color(255, 255, 255, 70);
+    private static final Color SHADOW = new Color(0, 0, 0, 110);
     private static final DecimalFormat NUMBER =
             new DecimalFormat("0.######", DecimalFormatSymbols.getInstance(Locale.ENGLISH));
 
@@ -62,7 +71,7 @@ public final class SimpleAnimation {
     private boolean sideways;
     private double pace = 1;
     private boolean zoomable;
-    private boolean stars;
+    private Background background = Background.WHITE;
     final Starfield starfield = new Starfield();
     /// The pictures that balls show instead of a dot, by the second from which they show them.
     private final Map<String, TreeMap<Double, Picture>> pictures = new HashMap<>();
@@ -120,8 +129,8 @@ public final class SimpleAnimation {
     }
 
     /// Draws a picture instead of the ball, such as a rocket, a car or a lander. The ball is at the middle of the bottom of
-    /// the picture, so a car stands on the ground. The picture has its real width, so it grows when you zoom in, but it is
-    /// never narrower than 64 pixels, so you can always see it. The line and the marks stay the same.
+    /// the picture, so a car stands on the ground. The picture has its real width, so it grows when you zoom in, but its
+    /// longest side is never shorter than 64 pixels, so you can always see it. The line and the marks stay the same.
     ///
     /// ```
     /// animation.setPicture("rocket", ImageIO.read(new File("rocket.png")), new Length(3, Length.Unit.m));
@@ -131,7 +140,7 @@ public final class SimpleAnimation {
     /// @throws IllegalArgumentException if there is no picture, or the width is not more than 0
     public void setPicture(String ballName, BufferedImage picture, Length width) {
         notShownYet();
-        addPicture(ballName, Double.NEGATIVE_INFINITY, picture, width);
+        addPicture(ballName, Double.NEGATIVE_INFINITY, picture, width, Length.ZERO);
     }
 
     /// Shows a picture from this time on, for example a lander without a flame when its engine stops. Before the first
@@ -144,10 +153,24 @@ public final class SimpleAnimation {
             throw new IllegalArgumentException("The picture of " + ballName + " can't start after " + from
                     + ". Is there a division by 0 in your program?");
         }
-        addPicture(ballName, from.si, picture, width);
+        addPicture(ballName, from.si, picture, width, Length.ZERO);
     }
 
-    private void addPicture(String ballName, double from, BufferedImage picture, Length width) {
+    /// Shows a picture from this time on, that reaches below the ball, such as a rocket with a flame below its engines. The
+    /// ball is then at the bottom of the rocket, and not at the end of the flame.
+    ///
+    /// @param below how far the picture reaches below the ball, really, so in the same scale as the width
+    /// @throws IllegalArgumentException if there is no picture, the width is not more than 0, or below is less than 0
+    public void setPicture(String ballName, Duration from, BufferedImage picture, Length width, Length below) {
+        notShownYet();
+        if (!Double.isFinite(from.si)) {
+            throw new IllegalArgumentException("The picture of " + ballName + " can't start after " + from
+                    + ". Is there a division by 0 in your program?");
+        }
+        addPicture(ballName, from.si, picture, width, below);
+    }
+
+    private void addPicture(String ballName, double from, BufferedImage picture, Length width, Length below) {
         if (picture == null) {
             throw new IllegalArgumentException("There is no picture for " + ballName
                     + ". If you read it from a file, is it a PNG, JPEG or GIF file?");
@@ -156,7 +179,11 @@ public final class SimpleAnimation {
             throw new IllegalArgumentException("The width of the picture of " + ballName + " must be more than 0, and not "
                     + width + ".");
         }
-        pictures.computeIfAbsent(ballName, name -> new TreeMap<>()).put(from, new Picture(picture, width.si));
+        if (!(below.si >= 0) || !Double.isFinite(below.si)) {
+            throw new IllegalArgumentException("The picture of " + ballName + " can reach 0 m or more below the ball, and not "
+                    + below + ".");
+        }
+        pictures.computeIfAbsent(ballName, name -> new TreeMap<>()).put(from, new Picture(picture, width.si, below.si));
     }
 
     /// The picture that a ball shows at this time, or null for a dot.
@@ -177,9 +204,21 @@ public final class SimpleAnimation {
     /// Shows a sky full of stars behind the balls, with grey ground below them, as on the Moon. The text and the lines are
     /// light then, and the balls a little lighter too. Without this, the background is white. The stars are so far away that
     /// they stand still, also when you zoom in or move the picture.
+    ///
+    /// This replaces [#showSky()], if you called that before.
     public void showStars() {
         notShownYet();
-        stars = true;
+        background = Background.STARS;
+    }
+
+    /// Shows the sky of the Earth behind the balls, with sand and earth below the ground. Near the ground, the sky is light
+    /// blue. Higher up, the air gets thinner, so the sky gets darker blue, and from about 30 km it is black, with stars. The
+    /// sky moves with the picture when you zoom in, because it belongs to a height. Without this, the background is white.
+    ///
+    /// This replaces [#showStars()], if you called that before.
+    public void showSky() {
+        notShownYet();
+        background = Background.SKY;
     }
 
     private void notShownYet() {
@@ -216,7 +255,7 @@ public final class SimpleAnimation {
         JButton again = new JButton("Again");
         again.addActionListener(click -> player.play());
         JPanel buttons = new JPanel();
-        if (stars) {
+        if (background == Background.STARS) {
             buttons.setBackground(PlanetaryAnimation.SPACE);
         }
         buttons.add(again);
@@ -262,27 +301,31 @@ public final class SimpleAnimation {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         View view = new View(width, height);
-        if (stars) {
-            g.drawImage(starfield.image(width, height), 0, 0, null);
-            double ground = Math.max(0, view.y(0));
-            if (ground < height) {
-                g.setColor(MOON_SURFACE);
-                g.fill(new Rectangle2D.Double(0, ground, width, height - ground));
+        switch (background) {
+            case STARS -> {
+                g.drawImage(starfield.image(width, height), 0, 0, null);
+                double ground = Math.max(0, view.y(0));
+                if (ground < height) {
+                    g.setColor(MOON_SURFACE);
+                    g.fill(new Rectangle2D.Double(0, ground, width, height - ground));
+                }
             }
-        } else {
-            g.setColor(Color.WHITE);
-            g.fillRect(0, 0, width, height);
+            case SKY -> drawSky(g, view);
+            case WHITE -> {
+                g.setColor(Color.WHITE);
+                g.fillRect(0, 0, width, height);
+            }
         }
         drawLines(g, view);
 
         double markStep = niceStep(end(), MOST_MARKS);
-        g.setColor(stars ? PlanetaryAnimation.TEXT : Color.DARK_GRAY);
+        g.setColor(background == Background.WHITE ? Color.DARK_GRAY : PlanetaryAnimation.TEXT);
         g.setFont(g.getFont().deriveFont(Font.BOLD, 22f));
-        g.drawString(clock(seconds), MARGIN, 36);
+        write(g, clock(seconds), MARGIN, 36);
         int clockWidth = g.getFontMetrics().stringWidth(clock(end()));
         g.setFont(g.getFont().deriveFont(Font.PLAIN, 14f));
         if (markStep > 0) {
-            g.drawString("A mark every " + NUMBER.format(markStep) + " s" + describePace(), MARGIN + clockWidth + 30, 35);
+            write(g, "A mark every " + NUMBER.format(markStep) + " s" + describePace(), MARGIN + clockWidth + 30, 35);
         }
 
         int number = 0;
@@ -310,10 +353,42 @@ public final class SimpleAnimation {
         }
     }
 
-    /// The color of a ball: lighter below the stars, so you see it well on the dark sky.
+    /// The color of a ball: lighter below the stars or the sky, so you see it well on a dark or blue background.
     Color ballColor(int number) {
         Color color = SimpleChart.COLORS[number % SimpleChart.COLORS.length];
-        return stars ? mix(color, Color.WHITE, 0.4) : color;
+        return background == Background.WHITE ? color : mix(color, Color.WHITE, 0.4);
+    }
+
+    /// Text, with a soft shadow on the sky, so you can read it on light blue and on black.
+    private void write(Graphics2D g, String text, float x, float y) {
+        if (background == Background.SKY) {
+            Color color = g.getColor();
+            g.setColor(SHADOW);
+            g.drawString(text, x + 1, y + 1);
+            g.setColor(color);
+        }
+        g.drawString(text, x, y);
+    }
+
+    /// One line of pixels at a time, from the color of the sky at its height.
+    private void drawSky(Graphics2D g, View view) {
+        g.drawImage(starfield.image(view.width, view.height), 0, 0, null);
+        for (int y = 0; y < view.height; y++) {
+            g.setColor(skyColor(view.metersAtY(y + 0.5)));
+            g.fillRect(0, y, view.width, 1);
+        }
+    }
+
+    /// The color of the sky at this height, over the stars. Where it is not quite dark yet, you see only the brightest stars.
+    static Color skyColor(double meters) {
+        if (meters < 0) {
+            return EARTH;
+        }
+        double air = Math.exp(-meters / AIR_SCALE_HEIGHT);
+        Color blue = mix(BLUE_SKY, HORIZON, Math.pow(air, 4));
+        Color sky = mix(PlanetaryAnimation.SPACE, blue, Math.sqrt(air));
+        int alpha = (int) Math.round(255 * Math.min(1, 3 * Math.sqrt(air)));
+        return new Color(sky.getRed(), sky.getGreen(), sky.getBlue(), alpha);
     }
 
     private static Color mix(Color color, Color other, double part) {
@@ -322,20 +397,24 @@ public final class SimpleAnimation {
                 (int) Math.round(color.getBlue() + part * (other.getBlue() - color.getBlue())));
     }
 
-    /// With the middle of its bottom at this place, in its real width, or wide enough to see.
+    /// With the middle of its bottom at this place, or lower if it reaches below the ball, in its real width, or large
+    /// enough to see.
     private void drawPicture(Graphics2D g, View view, Picture picture, Point2D place) {
         double width = pictureWidth(view, picture);
         double scale = width / picture.image.getWidth();
+        double below = picture.below / picture.width * width;
         Graphics2D copy = (Graphics2D) g.create();
         copy.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
         copy.drawImage(picture.image, new AffineTransform(scale, 0, 0, scale, place.getX() - width / 2,
-                place.getY() - scale * picture.image.getHeight()), null);
+                place.getY() + below - scale * picture.image.getHeight()), null);
         copy.dispose();
     }
 
-    /// How many pixels wide a picture is.
+    /// How many pixels wide a picture is: its real width, but with its longest side at least 64 pixels.
     double pictureWidth(View view, Picture picture) {
-        return Math.max(LEAST_PICTURE_PIXELS, picture.width * view.pixelsPerMeter * panZoom.zoom());
+        double longest = Math.max(picture.image.getWidth(), picture.image.getHeight());
+        return Math.max(LEAST_PICTURE_PIXELS * picture.image.getWidth() / longest,
+                picture.width * view.pixelsPerMeter * panZoom.zoom());
     }
 
     private static String clock(double seconds) {
@@ -371,13 +450,14 @@ public final class SimpleAnimation {
         g.setFont(g.getFont().deriveFont(Font.BOLD, 16f));
         int textWidth = g.getFontMetrics().stringWidth(name);
         if (sideways) {
-            g.drawString(name, view.width - MARGIN - textWidth, 36 + 22 * number);
+            write(g, name, view.width - MARGIN - textWidth, 36 + 22 * number);
         } else {
-            g.drawString(name, (float) view.pixel(number, new Point2D.Double()).getX() - textWidth / 2f, view.height - 22);
+            write(g, name, (float) view.pixel(number, new Point2D.Double()).getX() - textWidth / 2f, view.height - 22);
         }
     }
 
-    /// A line with a number for every few meters, and a green one for the ground, or a grey one below the stars.
+    /// A line with a number for every few meters or kilometers, and a green one for the ground, or a grey one below the
+    /// stars.
     private void drawLines(Graphics2D g, View view) {
         g.setFont(g.getFont().deriveFont(Font.PLAIN, 13f));
         // Without zoom, only the heights that the balls reach; with zoom, all the heights that you see
@@ -389,16 +469,20 @@ public final class SimpleAnimation {
         double step = niceStep(top - bottom, lines);
         for (long i = Math.round(Math.ceil(bottom / step)); i * step <= top; i++) {
             double y = view.y(i * step);
-            if (stars) {
-                g.setColor(i == 0 ? MOON_GROUND : NIGHT_LINE);
-            } else {
-                g.setColor(i == 0 ? GROUND : new Color(0xE4E4E4));
-            }
+            g.setColor(switch (background) {
+                case STARS -> i == 0 ? MOON_GROUND : NIGHT_LINE;
+                case SKY -> i == 0 ? GROUND : SKY_LINE;
+                case WHITE -> i == 0 ? GROUND : new Color(0xE4E4E4);
+            });
             g.setStroke(new BasicStroke(i == 0 ? 3 : 1));
             g.draw(new Line2D.Double(MARGIN, y, view.width - MARGIN, y));
-            g.setColor(stars ? PlanetaryAnimation.SOFT_TEXT : Color.GRAY);
-            String label = NUMBER.format(i * step) + " m";
-            g.drawString(label, MARGIN - 8 - g.getFontMetrics().stringWidth(label), (float) y + 5);
+            g.setColor(switch (background) {
+                case STARS -> PlanetaryAnimation.SOFT_TEXT;
+                case SKY -> PlanetaryAnimation.TEXT;
+                case WHITE -> Color.GRAY;
+            });
+            String label = length(i * step, step);
+            write(g, label, MARGIN - 8 - g.getFontMetrics().stringWidth(label), (float) y + 5);
         }
         double left = zoomed ? view.metersAtX(MARGIN) : view.left;
         double right = zoomed ? view.metersAtX(view.width - MARGIN) : view.right;
@@ -406,12 +490,17 @@ public final class SimpleAnimation {
         // If everything goes straight up, there is no distance to show
         if (sideways && step > 0) {
             for (long i = Math.round(Math.ceil(left / step)); i * step <= right; i++) {
-                String label = NUMBER.format(i * step) + " m";
-                g.drawString(label, (float) view.x(i * step) - g.getFontMetrics().stringWidth(label) / 2f,
+                String label = length(i * step, step);
+                write(g, label, (float) view.x(i * step) - g.getFontMetrics().stringWidth(label) / 2f,
                         view.height - MARGIN + 24);
             }
         }
         g.setStroke(new BasicStroke(2));
+    }
+
+    /// In kilometers if the lines are a kilometer or more apart, and else in meters.
+    static String length(double meters, double step) {
+        return step >= 1000 ? NUMBER.format(meters / 1000) + " km" : NUMBER.format(meters) + " m";
     }
 
     private static Shape circle(Point2D middle, int radius) {
@@ -432,8 +521,13 @@ public final class SimpleAnimation {
         return 10 * power;
     }
 
-    /// What a ball looks like, and how wide that really is in meters.
-    record Picture(BufferedImage image, double width) {
+    /// What a ball looks like, how wide that really is in meters, and how far it reaches below the ball.
+    record Picture(BufferedImage image, double width, double below) {
+    }
+
+    /// What is behind the balls.
+    private enum Background {
+        WHITE, STARS, SKY
     }
 
     /// Where a ball is at one moment, in seconds and meters.

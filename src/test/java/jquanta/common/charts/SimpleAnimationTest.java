@@ -323,6 +323,96 @@ public class SimpleAnimationTest {
     }
 
     @Test
+    public void testATallPictureIsAtLeast64PixelsHigh() {
+        animation.addPoint("a", seconds(0), new Length(1, Length.Unit.km));
+        animation.setPicture("a", block(Color.RED, 10, 80), new Length(1, Length.Unit.cm));
+        SimpleAnimation.View view = animation.new View(1000, 700);
+        Assertions.assertEquals(8, animation.pictureWidth(view, animation.pictureAt("a", 0)), 1e-9,
+                "a rocket is a thin line from far away, and not 512 pixels high");
+    }
+
+    @Test
+    public void testAFlameBelowTheBall() {
+        animation.addPoint("a", seconds(0), meters(10));
+        animation.addPoint("a", seconds(10), meters(0));
+        // A rocket of 2 m wide, 3 m high, with a flame of 1 m below it
+        BufferedImage rocket = block(Color.RED, 20, 40);
+        animation.setPicture("a", seconds(0), rocket, meters(2), meters(1));
+        SimpleAnimation.View view = animation.new View(1000, 700);
+        BufferedImage image = new BufferedImage(1000, 700, BufferedImage.TYPE_INT_RGB);
+        animation.draw(image.createGraphics(), 1000, 700, 5);
+
+        // A meter is 56 pixels, so the picture goes from 56 pixels below the ball to 168 above it
+        Point2D ball = view.pixel(0, animation.positionAt("a", 5));
+        int red = Color.RED.getRGB();
+        Assertions.assertEquals(red, image.getRGB((int) ball.getX(), (int) ball.getY() + 53));
+        Assertions.assertNotEquals(red, image.getRGB((int) ball.getX(), (int) ball.getY() + 59));
+        Assertions.assertEquals(red, image.getRGB((int) ball.getX(), (int) ball.getY() - 165));
+        Assertions.assertNotEquals(red, image.getRGB((int) ball.getX(), (int) ball.getY() - 171));
+
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> animation.setPicture("a", seconds(1), rocket, meters(2), meters(-1)));
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> animation.setPicture("a", seconds(1), rocket, meters(2), meters(Double.NaN)));
+    }
+
+    @Test
+    public void testKilometersForLongDistances() {
+        Assertions.assertEquals("20 km", SimpleAnimation.length(20_000, 5000));
+        Assertions.assertEquals("1.5 km", SimpleAnimation.length(1500, 1000));
+        Assertions.assertEquals("500 m", SimpleAnimation.length(500, 500));
+        Assertions.assertEquals("0.2 m", SimpleAnimation.length(0.2, 0.1));
+    }
+
+    @Test
+    public void testTheSkyGetsDarkHighUp() {
+        Color ground = SimpleAnimation.skyColor(0);
+        Color airliner = SimpleAnimation.skyColor(10_000);
+        Color space = SimpleAnimation.skyColor(100_000);
+        Assertions.assertEquals(255, ground.getAlpha(), "you see no stars by day");
+        Assertions.assertEquals(255, airliner.getAlpha());
+        Assertions.assertTrue(ground.getBlue() > airliner.getBlue() && airliner.getBlue() > space.getBlue());
+        Assertions.assertTrue(ground.getRed() > 150, "light blue near the ground: " + ground);
+        Assertions.assertTrue(airliner.getBlue() > airliner.getRed() + 40, "deep blue where planes fly: " + airliner);
+        Assertions.assertTrue(space.getAlpha() < 20, "in space you see the stars: " + space);
+        Color earth = SimpleAnimation.skyColor(-1);
+        Assertions.assertTrue(earth.getRed() > earth.getBlue(), "below the ground, sand and earth: " + earth);
+    }
+
+    @Test
+    public void testTheSkyBelongsToAHeight() {
+        animation.addPoint("rocket", seconds(0), meters(0), meters(100_000));
+        animation.addPoint("rocket", seconds(10), meters(10_000), meters(0));
+        animation.showSky();
+        SimpleAnimation.View view = animation.new View(1000, 700);
+        BufferedImage image = new BufferedImage(1000, 700, BufferedImage.TYPE_INT_RGB);
+        animation.draw(image.createGraphics(), 1000, 700, 0);
+        int ground = (int) view.y(0);
+        Color low = new Color(image.getRGB(3, ground - 3));
+        Color high = new Color(image.getRGB(3, (int) view.y(90_000)));
+        Color below = new Color(image.getRGB(3, ground + 10));
+        Assertions.assertTrue(low.getRed() > 150 && low.getBlue() > 200, "light blue just above the ground: " + low);
+        Assertions.assertTrue(high.getRed() + high.getGreen() + high.getBlue() < 120, "dark high up: " + high);
+        Assertions.assertEquals(SimpleAnimation.skyColor(-1).getRGB(), below.getRGB());
+
+        // Zoomed in on the ground, all of it is light blue, and the stars are gone
+        animation.panZoom.zoom(1000, new Point2D.Double(view.x(10_000), ground));
+        BufferedImage zoomed = new BufferedImage(1000, 700, BufferedImage.TYPE_INT_RGB);
+        animation.draw(zoomed.createGraphics(), 1000, 700, 10);
+        Assertions.assertTrue(new Color(zoomed.getRGB(3, 3)).getRed() > 150, "light blue at the top");
+    }
+
+    @Test
+    public void testTheLastBackgroundWins() {
+        animation.addPoint("a", seconds(0), meters(10));
+        animation.showSky();
+        animation.showStars();
+        BufferedImage image = new BufferedImage(1000, 700, BufferedImage.TYPE_INT_RGB);
+        animation.draw(image.createGraphics(), 1000, 700, 0);
+        Assertions.assertEquals(Starfield.draw(1000, 700).getRGB(1, 1), image.getRGB(1, 1), "only the stars");
+    }
+
+    @Test
     public void testAnotherPictureFromATime() {
         animation.addPoint("a", seconds(0), meters(10));
         animation.addPoint("a", seconds(10), meters(0));

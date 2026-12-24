@@ -20,7 +20,10 @@ Six new animations: grids, waves, particles, histograms, vector fields and movin
 - `Animation3D`, which always zooms, has the same keys and buttons now.
 - `PlanetaryAnimation.showStars()`: a sky full of stars behind the bodies, faint and bright, white, blue, yellow and red, with the band of the Milky Way. The stars stand still when you zoom or move. Without it, the sky has a few faint stars, as before. `SolarSystemExample` uses it.
 - `SimpleAnimation.showStars()`: the same sky full of stars behind the balls, with grey ground below them, as on the Moon. The text and the lines are light then, and the balls a little lighter. Without it, the background is white, as before. `MoonLandingExample` uses it.
-- `SimpleAnimation.setPicture()`: a ball can look like a rocket, a car or a lander. The picture has its real width, so it grows when you zoom in, but you can always see it. It can change at a time, for example when an engine stops.
+- `SimpleAnimation.setPicture()`: a ball can look like a rocket, a car or a lander. The picture has its real width, so it grows when you zoom in, but you can always see it: its longest side is never shorter than 64 pixels. It can change at a time, for example when an engine stops.
+  A picture can reach below its ball too, for example a flame below a rocket.
+- `SimpleAnimation.showSky()`: a sky that is light blue near the ground and turns dark blue, and then black with stars, higher up, as you see it from a rocket. The color belongs to the height, so it moves along when you zoom or move. Below zero is the ground.
+- Long distances in a `SimpleAnimation` show in kilometers, such as "20 km", once the lines are a kilometer or more apart.
 - `SolarSystemExample`, `MoonLandingExample` and `TeaChartExample`, between the tests: three examples where zooming in shows more, such as the inner planets next to Jupiter. In `MoonLandingExample`, a lander drawn in Java comes down, with a flame that shows how hard its engine pushes.
 
 ### Changed
