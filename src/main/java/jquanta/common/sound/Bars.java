@@ -139,6 +139,7 @@ final class Bars {
             for (List<Sound> voice : voices) {
                 written.add(writer.write(voice, bars, clefs.get(staff)));
             }
+            Map<Integer, Integer> before = Map.of();
             for (int i = 0; i < bars.size(); i++) {
                 Bar bar = bars.get(i);
                 List<List<Item>> here = new ArrayList<>();
@@ -147,7 +148,10 @@ final class Bars {
                         here.add(voice.get(i));
                     }
                 }
-                bar.staves.add(writer.fill(bar, here));
+                List<Voice> filled = writer.fill(bar, here);
+                before = writer.addAccidentals(filled, before);
+                filled.forEach(voice -> voice.items.forEach(Bars::placeHeads));
+                bar.staves.add(filled);
             }
         }
         return bars;
@@ -243,7 +247,7 @@ final class Bars {
         return tick - bar.end + meter.bar();
     }
 
-    /// Adds the rests, the beams, the stems and the accidentals to the voices of one staff in one bar.
+    /// Adds the rests, the beams and the stems to the voices of one staff in one bar.
     private List<Voice> fill(Bar bar, List<List<Item>> parts) {
         List<Voice> voices = new ArrayList<>();
         if (parts.isEmpty() && bar.end - bar.start < meter.bar()) {
@@ -284,8 +288,6 @@ final class Bars {
             makePlace(voices.get(0), voices.get(1));
             moveRestsAway(voices.get(0), voices.get(1));
         }
-        addAccidentals(voices);
-        voices.forEach(voice -> voice.items.forEach(Bars::placeHeads));
         return voices;
     }
 
@@ -432,22 +434,35 @@ final class Bars {
     }
 
     /// A sign is needed when a note is not what the key and the bar so far say. It counts until the end of the bar.
-    private void addAccidentals(List<Voice> voices) {
-        Map<Integer, Integer> now = new HashMap<>();
+    ///
+    /// After the bar line, a note is normal again, but people easily forget that. So if the same note was different in the bar
+    /// before, it gets a sign as a reminder, once.
+    ///
+    /// @param before how each white key was played last in the bar before this one, on the same staff
+    /// @return how each white key was played last in this bar
+    private Map<Integer, Integer> addAccidentals(List<Voice> voices, Map<Integer, Integer> before) {
+        Map<Integer, Integer> signs = new HashMap<>();
+        Map<Integer, Integer> last = new HashMap<>();
         List<Item> inOrder = voices.stream().flatMap(voice -> voice.items.stream())
                 .sorted(Comparator.comparingInt(item -> item.start)).toList();
         for (Item item : inOrder) {
-            if (item.tiedFrom != null) {
-                continue;
-            }
             for (Head head : item.heads) {
-                int current = now.getOrDefault(head.pitch.whiteKey(), key.accidentalOf(head.pitch.letter()));
-                if (current != head.pitch.accidental()) {
-                    head.accidental = head.pitch.accidental();
-                    now.put(head.pitch.whiteKey(), head.pitch.accidental());
+                int white = head.pitch.whiteKey();
+                int mine = head.pitch.accidental();
+                last.put(white, mine);
+                if (item.tiedFrom != null) {
+                    continue;
+                }
+                Integer sign = signs.get(white);
+                boolean different = mine != (sign != null ? sign : key.accidentalOf(head.pitch.letter()));
+                boolean reminder = sign == null && mine != before.getOrDefault(white, mine);
+                if (different || reminder) {
+                    head.accidental = mine;
+                    signs.put(white, mine);
                 }
             }
         }
+        return last;
     }
 
     /// Two notes next to each other don't fit on one side of the stem. And two signs need 6 steps between them.

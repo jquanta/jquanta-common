@@ -330,6 +330,23 @@ public class SheetMusicTest {
     }
 
     @Test
+    public void testAReminderAfterTheBarLine() {
+        // After an F sharp, the F in the next bar gets a natural, but only the first one. In the bar after that, it is over
+        List<Bar> bars = bars(melody(1, "F#4 G4 A4 B4 F4 F4 G4 A4 F4 G4 A4 B4"));
+        assertEquals(list(0, null, null, null), accidentals(bars.get(1)));
+        assertEquals(list(null, null, null, null), accidentals(bars.get(2)));
+        // The bar before ended with a normal F already, or the sharp was in another octave
+        assertNull(accidentals(bars(melody(1, "F#4 F4 A4 B4 F4 G4 A4 B4")).get(1)).getFirst());
+        assertNull(accidentals(bars(melody(1, "F#5 G4 A4 B4 F4 G4 A4 B4")).get(1)).getFirst());
+        // In D, an F sharp is normal. After an F, it gets its sharp back
+        assertEquals(list(1, null, null, null), accidentals(bars(melody(1, "F4 G4 A4 B4 F#4 F#4 A4 B4"), Meter.FOUR_FOUR,
+                KeySignature.of("D"), 0).get(1)));
+        // A tied note has no sign in its second bar, but you still hear it there
+        assertEquals(list(null, 0), accidentals(bars(List.of(sound(3, 2, "F#4"), sound(5, 1, "F4"))).get(1)));
+        assertEquals(list(0, null), accidentals(bars(List.of(sound(3, 4, "F#4"), sound(8, 1, "F4"), sound(9, 1, "F4"))).get(2)));
+    }
+
+    @Test
     public void testHeadsAndSignsDontTouch() {
         List<Head> heads = bars(List.of(sound(0, 1, "C#5", "D#5", "E5"))).getFirst().items().getFirst().heads;
         assertEquals(1, heads.stream().filter(head -> head.otherSide).count());
