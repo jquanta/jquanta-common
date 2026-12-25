@@ -101,7 +101,9 @@ music.addText(0, "D");            // the name of the chord
 music.show();
 ```
 
-You write a note as its letter and its octave: "C4" is the C in the middle of the piano. Numbers work too, just like in `SimpleSound`. Bar lines, beams, rests, ties, sharps and flats come by themselves. One beat is always a quarter note.
+You write a note as its letter and its octave: "C4" is the C in the middle of the piano. Numbers work too, just like in `SimpleSound`. Bar lines, beams, rests, ties, sharps and flats come by themselves. So does a reminder: after an F sharp, an F in the next bar or in another octave gets a natural. One beat is always a quarter note.
+
+`hold()` puts a hold sign, a fermata, above the notes or the rest that you added last. They last twice as long, and all staves wait for them. For a viola, there is `Clef.ALTO`. Do you show only a part of a piece? Then `noEndLine()` leaves out the thick line at the end.
 
 It doesn't do everything yet: there are no slurs, no signs for loud and soft, no repeats, no changes of key or time halfway, and no more than two voices on one staff. `SheetMusicExample`, between the tests, plays the start of the Ode to Joy.
 

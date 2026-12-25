@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 
 /// Turns notes with a start and a length into what is written down: bars, voices, rests, ties, beams and accidentals. It
 /// doesn't know yet where everything is on the paper. That is the work of the [Engraver].
@@ -18,8 +19,10 @@ final class Bars {
     private static final int[] REST_BELOW = {-1, 0, 3, 2, 4, 4, 6};
     private static final int[] REST_ABOVE = {2, 2, 3, 2, 2, 4, 4};
 
-    /// Notes that start and end together.
-    record Sound(int start, int ticks, List<Pitch> pitches, Color color) {
+    /// Notes that start and end together. Without notes, it is a rest with a hold sign. All other rests come by themselves.
+    ///
+    /// @param held they have a hold sign
+    record Sound(int start, int ticks, List<Pitch> pitches, Color color, boolean held) {
 
         int end() {
             return start + ticks;
@@ -61,6 +64,8 @@ final class Bars {
         boolean shared;
         /// It is a bit to the right, because the other voice needs the place.
         boolean aside;
+        /// It has a hold sign.
+        boolean held;
         /// It has flags of its own, and no beam to its neighbors.
         boolean flag;
         /// How far a rest is above the middle of the staff, in steps.
@@ -134,11 +139,13 @@ final class Bars {
         Bars writer = new Bars(meter, key, upbeat);
         List<Bar> bars = writer.emptyBars(end);
         for (int staff = 0; staff < sounds.size(); staff++) {
-            List<List<Sound>> voices = voices(sounds.get(staff), staff);
+            List<Sound> heldRests = sounds.get(staff).stream().filter(sound -> sound.pitches.isEmpty()).toList();
+            List<List<Sound>> voices = voices(sounds.get(staff).stream().filter(sound -> !sound.pitches.isEmpty()).toList(), staff);
             List<Map<Integer, List<Item>>> written = new ArrayList<>();
             for (List<Sound> voice : voices) {
                 written.add(writer.write(voice, bars, clefs.get(staff)));
             }
+            Map<Integer, Integer> before = Map.of();
             for (int i = 0; i < bars.size(); i++) {
                 Bar bar = bars.get(i);
                 List<List<Item>> here = new ArrayList<>();
@@ -147,7 +154,10 @@ final class Bars {
                         here.add(voice.get(i));
                     }
                 }
-                bar.staves.add(writer.fill(bar, here));
+                List<Voice> filled = writer.fill(bar, here, heldRests);
+                before = writer.addAccidentals(filled, before);
+                filled.forEach(voice -> voice.items.forEach(Bars::placeHeads));
+                bar.staves.add(filled);
             }
         }
         return bars;
@@ -176,7 +186,7 @@ final class Bars {
             chords.merge(List.of(sound.start, sound.ticks), sound, (one, other) -> {
                 List<Pitch> both = new ArrayList<>(one.pitches);
                 both.addAll(other.pitches);
-                return new Sound(one.start, one.ticks, both, one.color);
+                return new Sound(one.start, one.ticks, both, one.color, one.held || other.held);
             });
         }
         List<Sound> sorted = new ArrayList<>(chords.values());
@@ -234,6 +244,8 @@ final class Bars {
                     start += value.ticks();
                 }
             }
+            // Everybody waits at the end of the note, so only its last part has the sign
+            before.held = sound.held;
         }
         return written;
     }
@@ -243,18 +255,21 @@ final class Bars {
         return tick - bar.end + meter.bar();
     }
 
-    /// Adds the rests, the beams, the stems and the accidentals to the voices of one staff in one bar.
-    private List<Voice> fill(Bar bar, List<List<Item>> parts) {
+    /// Adds the rests, the beams and the stems to the voices of one staff in one bar.
+    private List<Voice> fill(Bar bar, List<List<Item>> parts, List<Sound> heldRests) {
         List<Voice> voices = new ArrayList<>();
-        if (parts.isEmpty() && bar.end - bar.start < meter.bar()) {
-            // An upbeat isn't a whole bar, so it gets normal rests
+        boolean cut = heldRests.stream().anyMatch(rest -> isInside(rest.start, bar.start, bar.end)
+                || isInside(rest.end(), bar.start, bar.end));
+        if (parts.isEmpty() && (cut || bar.end - bar.start < meter.bar())) {
+            // An upbeat isn't a whole bar, so it gets normal rests. So does a bar in which players wait halfway
             Voice silent = new Voice();
-            addRests(silent, bar, bar.start, bar.end);
+            addRests(silent, bar, bar.start, bar.end, heldRests);
             return List.of(silent);
         }
         if (parts.isEmpty()) {
             Item rest = new Item(bar.start, bar.end - bar.start, new NoteValue(0, false, false), null);
             rest.wholeBarRest = true;
+            rest.held = isHeld(rest, heldRests);
             Voice silent = new Voice();
             silent.items.add(rest);
             return List.of(silent);
@@ -267,11 +282,11 @@ final class Bars {
             boolean upper = part == highFirst.getFirst();
             int now = bar.start;
             for (Item item : part) {
-                addRests(voice, bar, now, item.start);
+                addRests(voice, bar, now, item.start, heldRests);
                 voice.items.add(item);
                 now = item.end();
             }
-            addRests(voice, bar, now, bar.end);
+            addRests(voice, bar, now, bar.end, heldRests);
             voice.items.forEach(item -> item.shared = shared);
             group(voice, bar);
             chooseStems(voice, shared, upper);
@@ -284,8 +299,6 @@ final class Bars {
             makePlace(voices.get(0), voices.get(1));
             moveRestsAway(voices.get(0), voices.get(1));
         }
-        addAccidentals(voices);
-        voices.forEach(voice -> voice.items.forEach(Bars::placeHeads));
         return voices;
     }
 
@@ -293,12 +306,29 @@ final class Bars {
         return items.stream().flatMap(item -> item.heads.stream()).mapToInt(head -> head.step).average().orElse(0);
     }
 
-    private void addRests(Voice voice, Bar bar, int from, int to) {
+    private void addRests(Voice voice, Bar bar, int from, int to, List<Sound> heldRests) {
+        // A rest with a hold sign is written on its own, and not as a part of a longer rest
+        TreeSet<Integer> cuts = new TreeSet<>(List.of(to));
+        heldRests.stream().flatMap(rest -> Stream.of(rest.start, rest.end())).filter(tick -> isInside(tick, from, to))
+                .forEach(cuts::add);
         int now = from;
-        for (NoteValue value : NoteValue.ofRest(place(bar, from), place(bar, to), meter)) {
-            voice.items.add(new Item(now, value.ticks(), value, null));
-            now += value.ticks();
+        for (int cut : cuts) {
+            for (NoteValue value : NoteValue.ofRest(place(bar, now), place(bar, cut), meter)) {
+                Item rest = new Item(now, value.ticks(), value, null);
+                rest.held = isHeld(rest, heldRests);
+                voice.items.add(rest);
+                now += value.ticks();
+            }
         }
+    }
+
+    private static boolean isInside(int tick, int from, int to) {
+        return tick > from && tick < to;
+    }
+
+    /// Everybody waits at the end of a rest, just like with notes.
+    private static boolean isHeld(Item rest, List<Sound> heldRests) {
+        return heldRests.stream().anyMatch(held -> held.end() == rest.end());
     }
 
     /// Finds the notes that share a beam, and the triplets.
@@ -432,22 +462,37 @@ final class Bars {
     }
 
     /// A sign is needed when a note is not what the key and the bar so far say. It counts until the end of the bar.
-    private void addAccidentals(List<Voice> voices) {
-        Map<Integer, Integer> now = new HashMap<>();
+    ///
+    /// After the bar line, a note is normal again, but people easily forget that. So if the same note was different in the bar
+    /// before, it gets a sign as a reminder, once. The same if it is different in another octave of this bar.
+    ///
+    /// @param before how each white key was played last in the bar before this one, on the same staff
+    /// @return how each white key was played last in this bar
+    private Map<Integer, Integer> addAccidentals(List<Voice> voices, Map<Integer, Integer> before) {
+        Map<Integer, Integer> signs = new HashMap<>();
+        Map<Integer, Integer> last = new HashMap<>();
         List<Item> inOrder = voices.stream().flatMap(voice -> voice.items.stream())
                 .sorted(Comparator.comparingInt(item -> item.start)).toList();
         for (Item item : inOrder) {
-            if (item.tiedFrom != null) {
-                continue;
-            }
             for (Head head : item.heads) {
-                int current = now.getOrDefault(head.pitch.whiteKey(), key.accidentalOf(head.pitch.letter()));
-                if (current != head.pitch.accidental()) {
-                    head.accidental = head.pitch.accidental();
-                    now.put(head.pitch.whiteKey(), head.pitch.accidental());
+                int white = head.pitch.whiteKey();
+                int mine = head.pitch.accidental();
+                boolean octave = last.entrySet().stream().anyMatch(other -> other.getValue() != mine
+                        && Math.floorMod(other.getKey() - white, 7) == 0 && other.getKey() != white);
+                last.put(white, mine);
+                if (item.tiedFrom != null) {
+                    continue;
+                }
+                Integer sign = signs.get(white);
+                boolean different = mine != (sign != null ? sign : key.accidentalOf(head.pitch.letter()));
+                boolean reminder = sign == null && (octave || mine != before.getOrDefault(white, mine));
+                if (different || reminder) {
+                    head.accidental = mine;
+                    signs.put(white, mine);
                 }
             }
         }
+        return last;
     }
 
     /// Two notes next to each other don't fit on one side of the stem. And two signs need 6 steps between them.

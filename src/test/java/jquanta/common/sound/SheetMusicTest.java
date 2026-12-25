@@ -3,8 +3,10 @@ package jquanta.common.sound;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
+import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.IntStream;
 import jquanta.common.sound.Bars.Bar;
@@ -48,7 +50,7 @@ public class SheetMusicTest {
 
     private static Sound sound(double start, double beats, String... names) {
         return new Sound(NoteValue.ticksOf(start), NoteValue.ticksOf(beats), IntStream.range(0, names.length)
-                .mapToObj(i -> Pitch.of(names[i])).toList(), null);
+                .mapToObj(i -> Pitch.of(names[i])).toList(), null, false);
     }
 
     /// Notes of the same length, after each other.
@@ -161,6 +163,12 @@ public class SheetMusicTest {
         assertEquals(0, Clef.BASS.stepOf(Pitch.of("G2")));
         assertEquals(8, Clef.BASS.stepOf(Pitch.of("A3")));
         assertEquals(10, Clef.BASS.stepOf(Pitch.of("C4")));
+        assertEquals(4, Clef.ALTO.stepOf(Pitch.of("C4")), "On the middle line");
+        // The first sharp is always an F, and the first flat always a B
+        for (Clef clef : Clef.values()) {
+            assertEquals(3, Math.floorMod(KeySignature.of("G").step(0) + clef.keyShift() - clef.stepOf(Pitch.of("C4")), 7));
+            assertEquals(6, Math.floorMod(KeySignature.of("F").step(0) + clef.keyShift() - clef.stepOf(Pitch.of("C4")), 7));
+        }
         assertEquals(Clef.TREBLE.stepOf(Pitch.of("F4")), Clef.TREBLE.stepOf(Pitch.of("F#4")));
     }
 
@@ -330,6 +338,31 @@ public class SheetMusicTest {
     }
 
     @Test
+    public void testAReminderAfterTheBarLine() {
+        // After an F sharp, the F in the next bar gets a natural, but only the first one. In the bar after that, it is over
+        List<Bar> bars = bars(melody(1, "F#4 G4 A4 B4 F4 F4 G4 A4 F4 G4 A4 B4"));
+        assertEquals(list(0, null, null, null), accidentals(bars.get(1)));
+        assertEquals(list(null, null, null, null), accidentals(bars.get(2)));
+        // The bar before ended with a normal F already, or the sharp was in another octave
+        assertNull(accidentals(bars(melody(1, "F#4 F4 A4 B4 F4 G4 A4 B4")).get(1)).getFirst());
+        assertNull(accidentals(bars(melody(1, "F#5 G4 A4 B4 F4 G4 A4 B4")).get(1)).getFirst());
+        // In D, an F sharp is normal. After an F, it gets its sharp back
+        assertEquals(list(1, null, null, null), accidentals(bars(melody(1, "F4 G4 A4 B4 F#4 F#4 A4 B4"), Meter.FOUR_FOUR,
+                KeySignature.of("D"), 0).get(1)));
+        // A tied note has no sign in its second bar, but you still hear it there
+        assertEquals(list(null, 0), accidentals(bars(List.of(sound(3, 2, "F#4"), sound(5, 1, "F4"))).get(1)));
+        assertEquals(list(0, null), accidentals(bars(List.of(sound(3, 4, "F#4"), sound(8, 1, "F4"), sound(9, 1, "F4"))).get(2)));
+    }
+
+    @Test
+    public void testAReminderInAnotherOctave() {
+        assertEquals(list(1, null, 0, null), accidentals(bars(melody(1, "F#4 G4 F5 F5")).getFirst()));
+        // Both are F sharp, or the F is there first
+        assertEquals(list(1, null, 1, null), accidentals(bars(melody(1, "F#4 G4 F#5 F#4")).getFirst()));
+        assertEquals(list(null, 1, null, null), accidentals(bars(melody(1, "F5 F#4 G4 A4")).getFirst()));
+    }
+
+    @Test
     public void testHeadsAndSignsDontTouch() {
         List<Head> heads = bars(List.of(sound(0, 1, "C#5", "D#5", "E5"))).getFirst().items().getFirst().heads;
         assertEquals(1, heads.stream().filter(head -> head.otherSide).count());
@@ -449,6 +482,57 @@ public class SheetMusicTest {
     }
 
     @Test
+    public void testAHoldSignIsAtTheEndOfTheNote() {
+        SheetMusic music = new SheetMusic("Hold", 100);
+        music.add(2, "C5");
+        music.add(4, "D5");
+        int without = marks(music).size();
+        music.hold();
+        List<Engraver.Mark> marks = marks(music);
+        assertEquals(without + 1, marks.size());
+        // The D is written as two notes, and the sign is above the second one, and above the staff
+        Engraver.Mark sign = marks.stream().filter(mark -> mark.end() > 0)
+                .min(Comparator.comparingDouble(mark -> mark.shape().getBounds2D().getMinY())).orElseThrow();
+        assertEquals(List.of(4 * 96, 6 * 96), List.of(sign.start(), sign.end()));
+        for (Engraver.Mark mark : marks) {
+            assertTrue(mark == sign || !mark.shape().getBounds2D().intersects(sign.shape().getBounds2D()), "It touches nothing");
+        }
+    }
+
+    @Test
+    public void testTwoVoicesHoldAboveAndBelow() {
+        SheetMusic music = new SheetMusic("Hold", 100);
+        SheetMusic.Staff staff = music.addStaff(Clef.TREBLE);
+        staff.add(2, "E5");
+        staff.add(2, "F5");
+        staff.hold();
+        double withOne = music.page(WIDTH).lines().getFirst().bottom();
+        staff.addAt(0, 4, "C4");
+        double lowNote = music.page(WIDTH).lines().getFirst().bottom();
+        staff.hold();
+        assertTrue(lowNote >= withOne);
+        assertTrue(music.page(WIDTH).lines().getFirst().bottom() > lowNote, "The second sign is below the low note");
+    }
+
+    private static List<Engraver.Mark> marks(SheetMusic music) {
+        return music.page(WIDTH).lines().getFirst().marks();
+    }
+
+    @Test
+    public void testTheEndLine() {
+        SheetMusic music = scale(4);
+        int marks = marks(music).size();
+        music.noEndLine();
+        assertEquals(marks - 1, marks(music).size());
+    }
+
+    @Test
+    public void testTheTempoIsOnThePaper() {
+        assertEquals(1 + 2, scale(4).page(WIDTH).marks().size(), "The title, a note and a number");
+        assertEquals(2, new SheetMusic("", 72.5).page(WIDTH).marks().size());
+    }
+
+    @Test
     public void testThePaperOfTheWindow() {
         SheetMusic.Paper paper = scale(200).new Paper();
         assertEquals(new Dimension(1100, 720), paper.getPreferredScrollableViewportSize());
@@ -479,6 +563,90 @@ public class SheetMusicTest {
         assertEquals(List.of(48), sound.notesAt(1.5));
         assertEquals(List.of(48, 74, 78), sound.notesAt(2.5));
         assertEquals(List.of(), sound.notesAt(4.5));
+    }
+
+    @Test
+    public void testEverybodyWaitsAtAHoldSign() {
+        SheetMusic music = new SheetMusic("Two hands", 100);
+        SheetMusic.Staff right = music.addStaff(Clef.TREBLE);
+        SheetMusic.Staff left = music.addStaff(Clef.BASS);
+        right.add(2, "C5");
+        right.hold();
+        right.add(2, "D5");
+        left.add(1, "C3");
+        left.add(3, "E3");
+        assertEquals(4, music.beats(), "On paper, nothing changes");
+        SimpleSound sound = music.sound(Instrument.PIANO);
+        // The C sounds 4 beats, the D comes later, and the E waits too
+        assertEquals(6, sound.beats());
+        assertEquals(List.of(48, 72), sound.notesAt(0.5));
+        assertEquals(List.of(52, 72), sound.notesAt(3.9));
+        assertEquals(List.of(52, 74), sound.notesAt(4));
+        assertEquals(List.of(52, 74), sound.notesAt(5.9));
+        // The red notes follow the sound
+        assertEquals(-1, music.toPaper(-1));
+        assertEquals(0.5, music.toPaper(0.5));
+        assertEquals(1, music.toPaper(1));
+        assertEquals(1.5, music.toPaper(2.5), 1e-9, "Halfway from the E at beat 1 to the D, which sounds at beat 4");
+        assertTrue(music.toPaper(3.9) > 1.9 && music.toPaper(3.9) < 2, "Still the C");
+        assertEquals(2, music.toPaper(4));
+        assertEquals(3.5, music.toPaper(5.5));
+    }
+
+    @Test
+    public void testEverybodyWaitsAtARest() {
+        SheetMusic music = new SheetMusic("Silence", 100);
+        music.add(2, "C5");
+        music.addRest(2);
+        music.hold();
+        music.add(4, "D5");
+        assertEquals(8, music.beats());
+        SimpleSound sound = music.sound(Instrument.PIANO);
+        assertEquals(10, sound.beats());
+        assertEquals(List.of(72), sound.notesAt(1.9));
+        assertEquals(List.of(), sound.notesAt(2));
+        assertEquals(List.of(), sound.notesAt(5.9));
+        assertEquals(List.of(74), sound.notesAt(6));
+        assertEquals(3, music.toPaper(4), 1e-9);
+        assertEquals(4, music.toPaper(6));
+        // The last thing can be a rest too
+        SheetMusic end = scale(2);
+        end.addRest(2);
+        end.hold();
+        assertEquals(6, end.sound(Instrument.PIANO).beats());
+    }
+
+    @Test
+    public void testARestWithAHoldSignStandsAlone() {
+        assertEquals(List.of(192), rests(192, 192, 0));
+        assertEquals(List.of(96, 96, 192), rests(96, 96, 96), "Without the sign, the first two are one rest");
+        assertEquals(List.of(384), rests(0, 384, 0), "A whole bar");
+    }
+
+    /// The lengths of the rests in a bar without notes, or with a note before them. The one in the middle has a hold sign.
+    private static List<Integer> rests(int before, int held, int after) {
+        List<Bars.Sound> sounds = new ArrayList<>(List.of(new Bars.Sound(before, held, List.of(), null, true)));
+        if (after == 0 && before > 0) {
+            sounds.add(new Bars.Sound(0, before, List.of(Pitch.of("C5")), null, false));
+        }
+        Bars.Bar bar = Bars.of(List.of(sounds), List.of(Clef.TREBLE), Meter.FOUR_FOUR, KeySignature.NONE, 0, 384).getFirst();
+        List<Bars.Item> rests = bar.items().stream().filter(Bars.Item::isRest).toList();
+        assertEquals(List.of(before + held), rests.stream().filter(rest -> rest.held).map(Bars.Item::end).toList());
+        return rests.stream().map(rest -> rest.ticks).toList();
+    }
+
+    @Test
+    public void testTheHoldSignOfAWholeBarIsAboveTheRest() {
+        SheetMusic music = new SheetMusic("Hold", 100);
+        music.addRest(4);
+        List<Rectangle2D> without = marks(music).stream().map(mark -> mark.shape().getBounds2D()).toList();
+        music.hold();
+        List<Rectangle2D> places = marks(music).stream().map(mark -> mark.shape().getBounds2D()).toList();
+        assertEquals(without.size() + 1, places.size());
+        // The sign is the highest, and the rest is the only thing below it that isn't a line of the staff
+        Rectangle2D sign = places.stream().min(Comparator.comparingDouble(Rectangle2D::getMinY)).orElseThrow();
+        assertTrue(places.stream().anyMatch(place -> place != sign && place.getWidth() < 2 && place.getHeight() < 1
+                && Math.abs(place.getCenterX() - sign.getCenterX()) < 0.1));
     }
 
     @Test
@@ -513,6 +681,7 @@ public class SheetMusicTest {
         assertThrows(IllegalArgumentException.class, () -> music.setUpbeat(-1));
         assertThrows(IllegalArgumentException.class, () -> music.addText(-1, "Am"));
         assertThrows(IllegalArgumentException.class, () -> music.addStaff(null));
+        assertThrows(IllegalStateException.class, music::hold);
         assertEquals(0, music.beats());
         music.addStaff(Clef.TREBLE);
         music.addStaff(Clef.BASS);

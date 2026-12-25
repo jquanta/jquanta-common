@@ -14,6 +14,9 @@ import java.awt.event.WindowEvent;
 import java.awt.geom.AffineTransform;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.DoubleStream;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import javax.swing.JButton;
@@ -64,7 +67,11 @@ public final class SheetMusic {
     private record Name(int midi, Pitch pitch) {
     }
 
-    private record Added(double start, double beats, List<Name> names) {
+    private record Added(double start, double beats, List<Name> names, boolean held) {
+
+        double end() {
+            return start + beats;
+        }
     }
 
     private record Colored(double start, double beats, Color color) {
@@ -78,6 +85,7 @@ public final class SheetMusic {
     private Meter meter = Meter.FOUR_FOUR;
     private KeySignature key = KeySignature.NONE;
     private double upbeat;
+    private boolean endLine = true;
     /// After [#show()], nothing changes anymore: the window may be reading it on the Swing thread.
     private boolean shown;
 
@@ -123,6 +131,13 @@ public final class SheetMusic {
         }
         NoteValue.ticksOf(beats);
         upbeat = beats;
+    }
+
+    /// Shows a normal bar line at the end. Use this if you show only a part of a piece, so the music goes on after it. Without
+    /// this, there is a thick line, which means that the music is over.
+    public void noEndLine() {
+        notShownYet();
+        endLine = false;
     }
 
     /// Chooses the instrument. Without this, it is a piano. In the window, you can still choose another one.
@@ -179,6 +194,14 @@ public final class SheetMusic {
         only().addRest(beats);
     }
 
+    /// Puts a hold sign above the notes or the rest that you added last: a bow with a dot below it. Musicians call it a fermata.
+    /// This is for music with one staff. See [Staff#hold()].
+    ///
+    /// @throws IllegalStateException if there is nothing yet
+    public void hold() {
+        only().hold();
+    }
+
     private Staff only() {
         notShownYet();
         if (staves.isEmpty()) {
@@ -201,7 +224,7 @@ public final class SheetMusic {
         words.add(new Engraver.Words((int) Math.round(beat * NoteValue.QUARTER), text));
     }
 
-    /// How long all the music lasts, in beats.
+    /// How long all the music lasts on paper, in beats. The time that players wait at a hold sign doesn't count.
     public double beats() {
         return staves.stream().mapToDouble(staff -> staff.end).max().orElse(0);
     }
@@ -226,6 +249,10 @@ public final class SheetMusic {
         /// Null if the notes decide.
         private final Clef clef;
         private final List<Added> notes = new ArrayList<>();
+        /// Rests with a hold sign. All other rests come by themselves, where there are no notes.
+        private final List<Added> heldRests = new ArrayList<>();
+        /// The rest that was added last, or null if there are notes after it.
+        private Added rest;
         private final List<Colored> colors = new ArrayList<>();
         private double end;
 
@@ -287,8 +314,26 @@ public final class SheetMusic {
                 throw new IllegalArgumentException("There are no notes. Do you want silence? Then use addRest.");
             }
             NoteValue.ticksOf(start);
-            notes.add(new Added(start, beats, names));
+            notes.add(new Added(start, beats, names, false));
+            rest = null;
             end = Math.max(end, start + beats);
+        }
+
+        /// Puts a hold sign above the notes or the rest that you added last: a bow with a dot below it. Musicians call it a
+        /// fermata, and wait there for as long as they like. Here, it lasts twice as long, and all staves wait for it.
+        ///
+        /// @throws IllegalStateException if there is nothing on this staff yet
+        public void hold() {
+            notShownYet();
+            if (rest != null) {
+                heldRests.add(rest);
+                return;
+            }
+            if (notes.isEmpty()) {
+                throw new IllegalStateException("There is nothing to hold yet. Add notes or a rest first.");
+            }
+            Added last = notes.removeLast();
+            notes.add(new Added(last.start, last.beats, last.names, true));
         }
 
         /// Adds silence, after everything that is on this staff already.
@@ -298,6 +343,8 @@ public final class SheetMusic {
         public void addRest(double beats) {
             notShownYet();
             checkBeats(beats);
+            NoteValue.ticksOf(end);
+            rest = new Added(end, beats, List.of(), true);
             end += beats;
         }
 
@@ -335,9 +382,9 @@ public final class SheetMusic {
         }
 
         private List<Bars.Sound> sounds() {
-            return notes.stream().map(added -> new Bars.Sound(NoteValue.ticksOf(added.start), NoteValue.ticksOf(added.beats),
+            return Stream.concat(notes.stream(), heldRests.stream()).map(added -> new Bars.Sound(NoteValue.ticksOf(added.start), NoteValue.ticksOf(added.beats),
                     added.names.stream().map(name -> name.pitch != null ? name.pitch : key.spell(name.midi)).toList(),
-                    color(added.start))).toList();
+                    color(added.start), added.held)).toList();
         }
 
         private Color color(double start) {
@@ -351,19 +398,73 @@ public final class SheetMusic {
         }
     }
 
+    /// Where everybody waits because of a hold sign: the beat on paper at which the notes end, and how many beats longer they
+    /// sound.
+    private TreeMap<Double, Double> waits() {
+        TreeMap<Double, Double> waits = new TreeMap<>();
+        staves.stream().flatMap(staff -> Stream.concat(staff.notes.stream(), staff.heldRests.stream())).filter(Added::held)
+                .forEach(added -> waits.merge(rounded(added.end()), added.beats, Math::max));
+        return waits;
+    }
+
+    /// Two staves can reach the same beat along another way, with a tiny difference.
+    private static double rounded(double beat) {
+        return NoteValue.ticksOf(beat) / (double) NoteValue.QUARTER;
+    }
+
+    /// When a beat on paper sounds. Notes that end at a hold sign are longer, and those after it are later.
+    private static double toSound(double beat, TreeMap<Double, Double> waits) {
+        return beat + waits.headMap(rounded(beat), true).values().stream().mapToDouble(Double::doubleValue).sum();
+    }
+
+    /// The last moment before this beat at which something starts or stops.
+    private double lastChange(double end) {
+        return staves.stream().flatMap(staff -> Stream.concat(staff.notes.stream(), staff.heldRests.stream()))
+                .flatMapToDouble(added -> DoubleStream.of(rounded(added.start), rounded(added.end())))
+                .filter(beat -> beat < end).max().orElse(0);
+    }
+
+    /// Which beat on paper sounds now. At a hold sign, the beats on paper go slower. So the strip in the window stays with the
+    /// notes that everybody holds, and it is at the next note when that one sounds.
+    ///
+    /// @param beat a beat of [#sound(Instrument)], or less than 0 if nothing plays
+    double toPaper(double beat) {
+        double waited = 0;
+        for (Map.Entry<Double, Double> wait : waits().entrySet()) {
+            double end = wait.getKey();
+            double slow = lastChange(end);
+            if (beat - waited < slow) {
+                break;
+            }
+            if (beat - waited < end + wait.getValue()) {
+                return slow + (beat - waited - slow) * (end - slow) / (end - slow + wait.getValue());
+            }
+            waited += wait.getValue();
+        }
+        return beat - waited;
+    }
+
     /// The music as sound.
     SimpleSound sound(Instrument instrument) {
         SimpleSound sound = new SimpleSound(instrument, beatsPerMinute);
+        TreeMap<Double, Double> waits = waits();
         for (Staff staff : staves) {
             for (Added added : staff.notes) {
-                sound.addAt(added.start, added.beats, added.names.stream().mapToInt(Name::midi).toArray());
+                double start = toSound(added.start, waits);
+                sound.addAt(start, toSound(added.end(), waits) - start, added.names.stream().mapToInt(Name::midi).toArray());
             }
         }
-        double silence = beats() - sound.beats();
+        double silence = toSound(beats(), waits) - sound.beats();
         if (silence > 0) {
             sound.addRest(silence);
         }
         return sound;
+    }
+
+    /// Such as "120", or "72.5".
+    private String tempo() {
+        double tenths = Math.round(beatsPerMinute * 10) / 10.0;
+        return tenths == Math.rint(tenths) ? Integer.toString((int) tenths) : Double.toString(tenths);
     }
 
     /// The music on paper of this width, counted in the distance between two lines of a staff.
@@ -373,7 +474,8 @@ public final class SheetMusic {
         // Every page writes the notes again, because the engraver puts the places in them
         List<Bars.Bar> bars = Bars.of(used.stream().map(Staff::sounds).toList(), clefs, meter, key, NoteValue.ticksOf(upbeat),
                 (int) Math.round(beats() * NoteValue.QUARTER));
-        return Engraver.page(title, bars, clefs, used.stream().map(staff -> staff.name).toList(), meter, key, words, width);
+        return Engraver.page(title, tempo(), bars, clefs, used.stream().map(staff -> staff.name).toList(), meter, key, words, endLine,
+                width);
     }
 
     /// Opens a window with the music, and plays it. If other sheet music plays, it waits until that is over.
@@ -575,7 +677,7 @@ public final class SheetMusic {
             window.add(inside());
             window.pack();
             window.setLocationRelativeTo(null);
-            Timer timer = new Timer(MILLIS_PER_PICTURE, _ -> paper.show(turn == null ? -1 : turn.beat()));
+            Timer timer = new Timer(MILLIS_PER_PICTURE, _ -> paper.show(turn == null ? -1 : toPaper(turn.beat())));
             window.addWindowListener(new WindowAdapter() {
                 @Override
                 public void windowClosed(WindowEvent event) {

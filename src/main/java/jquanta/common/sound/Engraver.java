@@ -59,6 +59,11 @@ final class Engraver {
     private static final double TEXT_SIZE = 1.9;
     private static final double BETWEEN_WORDS = 0.8;
     private static final double SMALL_SIZE = 1.3;
+    /// The note before the tempo is smaller than the notes on the staff.
+    private static final double TEMPO_NOTE_SIZE = 0.6;
+    private static final double TEMPO_ROOM = 2.2;
+    /// Between a hold sign and what is below it.
+    private static final double BEFORE_HOLD = 0.5;
     /// A last line with a few bars doesn't get stretched over the whole width.
     private static final double MOST_STRETCH = 1.6;
 
@@ -110,37 +115,45 @@ final class Engraver {
     private final List<Words> words;
     /// How much room the words at a moment need.
     private final Map<Integer, Double> wordRoom = new HashMap<>();
+    /// The music is over at the end. Otherwise, this is only a part of it.
+    private final boolean ends;
     private final double width;
     /// The marks of every staff in the line that we work on now.
     private List<List<Mark>> staves;
 
-    private Engraver(List<Clef> clefs, List<String> names, Meter meter, KeySignature key, List<Words> words, double width) {
+    private Engraver(List<Clef> clefs, List<String> names, Meter meter, KeySignature key, List<Words> words, boolean ends,
+            double width) {
         this.clefs = clefs;
         this.names = names;
         this.meter = meter;
         this.key = key;
         this.words = words;
+        this.ends = ends;
         this.width = width;
         for (Words word : words) {
             wordRoom.merge(word.start, text(word.text, TEXT_SIZE, Font.BOLD).getBounds2D().getMaxX() + BETWEEN_WORDS, Double::sum);
         }
     }
 
-    static Page page(String title, List<Bar> bars, List<Clef> clefs, List<String> names, Meter meter, KeySignature key,
-            List<Words> words, double width) {
-        Engraver engraver = new Engraver(clefs, names, meter, key, words, width);
-        return engraver.page(title, bars);
+    /// @param tempo how many quarter notes there are in a minute, such as "120"
+    /// @param ends  is the music over at the end? Then the last bar line is a thick one
+    static Page page(String title, String tempo, List<Bar> bars, List<Clef> clefs, List<String> names, Meter meter,
+            KeySignature key, List<Words> words, boolean ends, double width) {
+        Engraver engraver = new Engraver(clefs, names, meter, key, words, ends, width);
+        return engraver.page(title, tempo, bars);
     }
 
-    private Page page(String title, List<Bar> bars) {
+    private Page page(String title, String tempo, List<Bar> bars) {
         List<Mark> marks = new ArrayList<>();
         double y = 1;
         if (!title.isBlank()) {
             Shape shape = text(title, TITLE_SIZE, Font.BOLD);
             double middle = (width - shape.getBounds2D().getWidth()) / 2;
             marks.add(new Mark(shape, INK, 0, 0).moved(Math.max(1, middle), y + TITLE_SIZE));
-            y += TITLE_SIZE + 2.5;
+            y += TITLE_SIZE + 1;
         }
+        y += TEMPO_ROOM;
+        drawTempo(marks, tempo, left(0), y - 0.3);
         List<List<Bar>> rows = breakIntoLines(bars);
         for (int row = 0; row < rows.size(); row++) {
             for (Bar bar : rows.get(row)) {
@@ -156,6 +169,14 @@ final class Engraver {
             y = line.bottom + BETWEEN_LINES;
         }
         return new Page(width, y - BETWEEN_LINES + 2, lines, marks);
+    }
+
+    /// A quarter note, and how many of them there are in a minute.
+    private static void drawTempo(List<Mark> marks, String tempo, double x, double y) {
+        Shape note = AffineTransform.getScaleInstance(TEMPO_NOTE_SIZE, TEMPO_NOTE_SIZE)
+                .createTransformedShape(MusicFont.shape(MusicFont.TEMPO_NOTE));
+        marks.add(sign(note).moved(x, y));
+        marks.add(sign(text("= " + tempo, SMALL_SIZE, Font.PLAIN)).moved(x + note.getBounds2D().getMaxX() + 0.5, y));
     }
 
     // From left to right
@@ -300,7 +321,7 @@ final class Engraver {
     private Line engrave(List<Bar> bars, int row, boolean last, double top) {
         double left = left(row);
         double start = left + head(row);
-        double stretch = stretch(bars, space(row) - (last ? END_ROOM : 0), last);
+        double stretch = stretch(bars, space(row) - (last && ends ? END_ROOM : 0), last);
         NavigableMap<Integer, Double> where = new TreeMap<>();
         List<Double> barLines = new ArrayList<>();
         double x = start;
@@ -308,7 +329,7 @@ final class Engraver {
             x = place(bar, x, stretch, where);
             barLines.add(x);
         }
-        if (last) {
+        if (last && ends) {
             x += END_ROOM;
             barLines.set(barLines.size() - 1, x);
         }
@@ -330,9 +351,10 @@ final class Engraver {
                     drawVoice(staff, voice, from, barLines.get(i), end);
                 }
             }
+            drawHolds(staves.getLast(), bars, staff);
         }
         drawWords(bars, where);
-        return putTogether(bars, row, last, top, left, end, barLines, where);
+        return putTogether(bars, row, last && ends, top, left, end, barLines, where);
     }
 
     private double stretch(List<Bar> bars, double space, boolean last) {
@@ -355,7 +377,7 @@ final class Engraver {
     }
 
     /// Puts the staves below each other, with enough room between them.
-    private Line putTogether(List<Bar> bars, int row, boolean last, double top, double left, double end, List<Double> barLines,
+    private Line putTogether(List<Bar> bars, int row, boolean thick, double top, double left, double end, List<Double> barLines,
             NavigableMap<Integer, Double> where) {
         List<Mark> marks = new ArrayList<>();
         double y = top;
@@ -392,7 +414,7 @@ final class Engraver {
         }
         for (int i = 0; i < barLines.size(); i++) {
             double x = barLines.get(i);
-            if (last && i == barLines.size() - 1) {
+            if (thick && i == barLines.size() - 1) {
                 marks.add(sign(new Rectangle2D.Double(end - THICK_BAR_LINE, firstLine, THICK_BAR_LINE, height)));
                 x = end - THICK_BAR_LINE - 0.4;
             }
@@ -469,6 +491,8 @@ final class Engraver {
             if (item.wholeBarRest) {
                 double x = (from + to - MusicFont.width(MusicFont.WHOLE_REST)) / 2;
                 marks.add(sign(MusicFont.shape(MusicFont.WHOLE_REST, x, 1)));
+                // A hold sign comes above it
+                item.x = x;
             } else if (item.isRest()) {
                 drawRest(marks, item);
             } else {
@@ -486,6 +510,28 @@ final class Engraver {
         }
         for (List<Item> triplet : voice.triplets) {
             drawTriplet(marks, voice, triplet, tips);
+        }
+    }
+
+    /// Above the notes, or below them for the low voice of two. This comes after everything else on the staff, so that it
+    /// touches nothing.
+    private static void drawHolds(List<Mark> marks, List<Bar> bars, int staff) {
+        List<Item> held = bars.stream().flatMap(bar -> bar.staves().get(staff).stream()).flatMap(voice -> voice.items.stream())
+                .filter(item -> item.held).toList();
+        for (Item item : held) {
+            boolean above = !item.shared || item.stemUp;
+            Rectangle2D sign = MusicFont.shape(above ? MusicFont.HOLD_ABOVE : MusicFont.HOLD_BELOW).getBounds2D();
+            double x = item.x + headWidth(item) / 2 - sign.getCenterX();
+            double edge = above ? 0 : STAFF_HEIGHT;
+            for (Mark mark : marks) {
+                Rectangle2D place = mark.shape.getBounds2D();
+                if (place.getMaxX() > x + sign.getMinX() && place.getMinX() < x + sign.getMaxX()) {
+                    edge = above ? Math.min(edge, place.getMinY()) : Math.max(edge, place.getMaxY());
+                }
+            }
+            double y = above ? edge - BEFORE_HOLD - sign.getMaxY() : edge + BEFORE_HOLD - sign.getMinY();
+            Shape shape = MusicFont.shape(above ? MusicFont.HOLD_ABOVE : MusicFont.HOLD_BELOW, x, y);
+            marks.add(item.isRest() ? sign(shape) : note(shape, item));
         }
     }
 
