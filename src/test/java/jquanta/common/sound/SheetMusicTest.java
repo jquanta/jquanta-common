@@ -1,0 +1,535 @@
+package jquanta.common.sound;
+
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.IntStream;
+import jquanta.common.sound.Bars.Bar;
+import jquanta.common.sound.Bars.Head;
+import jquanta.common.sound.Bars.Item;
+import jquanta.common.sound.Bars.Sound;
+import jquanta.common.sound.Bars.Voice;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// All tests are silent, and need no screen.
+public class SheetMusicTest {
+
+    private static final KeySignature C = KeySignature.NONE;
+    private static final double WIDTH = 137.5;
+
+    private String before;
+
+    @BeforeEach
+    public void turnTheSoundOff() {
+        before = System.getProperty(Speakers.SETTING);
+        System.setProperty(Speakers.SETTING, "off");
+    }
+
+    @AfterEach
+    public void putTheSettingBack() {
+        if (before == null) {
+            System.clearProperty(Speakers.SETTING);
+        } else {
+            System.setProperty(Speakers.SETTING, before);
+        }
+    }
+
+    private static Sound sound(double start, double beats, String... names) {
+        return new Sound(NoteValue.ticksOf(start), NoteValue.ticksOf(beats), IntStream.range(0, names.length)
+                .mapToObj(i -> Pitch.of(names[i])).toList(), null);
+    }
+
+    /// Notes of the same length, after each other.
+    private static List<Sound> melody(double beats, String names) {
+        List<Sound> sounds = new ArrayList<>();
+        for (String name : names.split(" ")) {
+            sounds.add(sound(sounds.size() * beats, beats, name));
+        }
+        return sounds;
+    }
+
+    private static List<Bar> bars(List<Sound> sounds, Meter meter, KeySignature key, double upbeat) {
+        int end = sounds.stream().mapToInt(Sound::end).max().orElse(0);
+        return Bars.of(List.of(sounds), List.of(Clef.TREBLE), meter, key, NoteValue.ticksOf(upbeat), end);
+    }
+
+    private static List<Bar> bars(List<Sound> sounds) {
+        return bars(sounds, Meter.FOUR_FOUR, C, 0);
+    }
+
+    private static List<Voice> voices(Bar bar) {
+        return bar.staves().getFirst();
+    }
+
+    /// Such as "1/4 1/8. -1/8": a quarter note, an eighth note with a dot and an eighth rest.
+    private static String written(Voice voice) {
+        return String.join(" ", voice.items.stream().map(item -> (item.isRest() ? "-" : "") + text(item.value)
+                + (item.tiedTo == null ? "" : "~")).toList());
+    }
+
+    private static String text(NoteValue value) {
+        return "1/" + (1 << value.halvings()) + (value.dot() ? "." : "") + (value.triplet() ? "t" : "");
+    }
+
+    private static String text(List<NoteValue> values) {
+        return String.join(" ", values.stream().map(SheetMusicTest::text).toList());
+    }
+
+    private static List<Integer> accidentals(Bar bar) {
+        return bar.items().stream().flatMap(item -> item.heads.stream()).map(head -> head.accidental).toList();
+    }
+
+    private static List<Integer> list(Integer... values) {
+        return java.util.Arrays.asList(values);
+    }
+
+    // Names and keys
+
+    @Test
+    public void testNamesOfNotes() {
+        assertEquals(60, Pitch.of("C4").midi());
+        assertEquals(66, Pitch.of("F#4").midi());
+        assertEquals(66, Pitch.of("F♯4").midi());
+        assertEquals(66, Pitch.of("Gb4").midi());
+        assertEquals(58, Pitch.of("Bb3").midi());
+        assertEquals(58, Pitch.of("B♭3").midi());
+        assertEquals(71, Pitch.of("Cb5").midi());
+        assertEquals(72, Pitch.of("B#4").midi());
+        assertEquals(62, Pitch.of("C##4").midi());
+        assertEquals(0, Pitch.of("C-1").midi());
+        assertEquals("F♯4", Pitch.of("F#4").toString());
+        for (String wrong : new String[] {"", "H4", "C", "4", "C#", "Cb-1", "G#9", "C 4", null}) {
+            assertThrows(IllegalArgumentException.class, () -> Pitch.of(wrong), "" + wrong);
+        }
+    }
+
+    @Test
+    public void testKeys() {
+        assertEquals(0, KeySignature.of("C").fifths());
+        assertEquals(0, KeySignature.of("Am").fifths());
+        assertEquals(1, KeySignature.of("G").fifths());
+        assertEquals(1, KeySignature.of("E minor").fifths());
+        assertEquals(2, KeySignature.of("D").fifths());
+        assertEquals(-1, KeySignature.of("F").fifths());
+        assertEquals(-2, KeySignature.of("Bb").fifths());
+        assertEquals(-3, KeySignature.of("Cm").fifths());
+        assertEquals(6, KeySignature.of("F#").fifths());
+        assertEquals(-7, KeySignature.of("C♭ major").fifths());
+        for (String wrong : new String[] {"", "H", "c", "G#", "Dx", null}) {
+            assertThrows(IllegalArgumentException.class, () -> KeySignature.of(wrong), "" + wrong);
+        }
+        // D major: F and C are sharp. C minor: B, E and A are flat
+        assertEquals(List.of(1, 0, 0, 1, 0, 0, 0), IntStream.range(0, 7).map(KeySignature.of("D")::accidentalOf).boxed().toList());
+        assertEquals(List.of(0, 0, -1, 0, 0, -1, -1),
+                IntStream.range(0, 7).map(KeySignature.of("Cm")::accidentalOf).boxed().toList());
+    }
+
+    @Test
+    public void testNumbersGetTheUsualName() {
+        assertEquals("[C4, C♯4, D4, E♭4, E4, F4, F♯4, G4, G♯4, A4, B♭4, B4]", spelled("C"));
+        assertEquals("[C4, D♭4, D4, E♭4, E4, F4, F♯4, G4, A♭4, A4, B♭4, B4]", spelled("Bb"));
+        assertEquals("[C4, C♯4, D4, D♯4, E4, F4, F♯4, G4, G♯4, A4, B♭4, B4]", spelled("Em"));
+        for (int fifths = -7; fifths <= 7; fifths++) {
+            for (int midi = 0; midi <= 127; midi++) {
+                assertEquals(midi, new KeySignature(fifths).spell(midi).midi());
+            }
+        }
+    }
+
+    private static String spelled(String key) {
+        return IntStream.range(60, 72).mapToObj(KeySignature.of(key)::spell).toList().toString();
+    }
+
+    @Test
+    public void testPlacesOnTheStaff() {
+        // The lines of the treble clef are E G B D F, and those of the bass clef are G B D F A
+        assertEquals(0, Clef.TREBLE.stepOf(Pitch.of("E4")));
+        assertEquals(8, Clef.TREBLE.stepOf(Pitch.of("F5")));
+        assertEquals(-2, Clef.TREBLE.stepOf(Pitch.of("C4")));
+        assertEquals(0, Clef.BASS.stepOf(Pitch.of("G2")));
+        assertEquals(8, Clef.BASS.stepOf(Pitch.of("A3")));
+        assertEquals(10, Clef.BASS.stepOf(Pitch.of("C4")));
+        assertEquals(Clef.TREBLE.stepOf(Pitch.of("F4")), Clef.TREBLE.stepOf(Pitch.of("F#4")));
+    }
+
+    // Values
+
+    @Test
+    public void testLengths() {
+        assertEquals(96, NoteValue.ticksOf(1));
+        assertEquals(32, NoteValue.ticksOf(1.0 / 3));
+        assertEquals(12, NoteValue.ticksOf(0.125));
+        for (double wrong : new double[] {0.1, 0.33, 0.01}) {
+            assertThrows(IllegalArgumentException.class, () -> NoteValue.ticksOf(wrong));
+        }
+        for (NoteValue value : List.of(new NoteValue(0, false, false), new NoteValue(2, true, false), new NoteValue(3, false, true))) {
+            assertEquals(value, NoteValue.exactly(value.ticks()).orElseThrow());
+        }
+    }
+
+    @Test
+    public void testANoteIsSplitWhereYouSeeTheBeats() {
+        Meter four = Meter.FOUR_FOUR;
+        assertEquals("1/1", text(NoteValue.ofNote(0, 384, four)));
+        assertEquals("1/2.", text(NoteValue.ofNote(0, 288, four)));
+        assertEquals("1/2 1/8", text(NoteValue.ofNote(0, 240, four)));
+        // Between the beats: a quarter note is still one note, but a sixteenth later it is not
+        assertEquals("1/4", text(NoteValue.ofNote(48, 96, four)));
+        assertEquals("1/8. 1/16", text(NoteValue.ofNote(24, 96, four)));
+        assertEquals("1/4 1/4", text(NoteValue.ofNote(48, 192, new Meter(6, 8))));
+    }
+
+    @Test
+    public void testRestsStartAtTheirOwnPlace() {
+        Meter four = Meter.FOUR_FOUR;
+        assertEquals("1/2 1/4", text(NoteValue.ofRest(0, 288, four)));
+        assertEquals("1/4 1/2", text(NoteValue.ofRest(96, 384, four)));
+        assertEquals("1/16 1/8", text(NoteValue.ofRest(24, 96, four)));
+        assertEquals("1/8t", text(NoteValue.ofRest(64, 96, four)));
+        assertEquals("1/4 1/4", text(NoteValue.ofRest(96, 288, new Meter(3, 4))));
+    }
+
+    @Test
+    public void testEveryPlaceAndLengthAddsUp() {
+        for (Meter meter : List.of(Meter.FOUR_FOUR, new Meter(3, 4), new Meter(2, 2), new Meter(6, 8), new Meter(5, 4), new Meter(7, 8))) {
+            for (int start = 0; start < meter.bar(); start += 12) {
+                for (int end = start + 12; end <= meter.bar(); end += 12) {
+                    String where = meter + " " + start + " " + end;
+                    assertEquals(end - start, NoteValue.ofNote(start, end - start, meter).stream().mapToInt(NoteValue::ticks).sum(), where);
+                    assertEquals(end - start, NoteValue.ofRest(start, end, meter).stream().mapToInt(NoteValue::ticks).sum(), where);
+                }
+            }
+        }
+    }
+
+    // Bars
+
+    @Test
+    public void testBarsTiesAndRests() {
+        List<Bar> bars = bars(List.of(sound(0, 3, "G4"), sound(3, 2, "A4"), sound(5.5, 0.5, "B4")));
+        assertEquals(2, bars.size());
+        assertEquals("1/2. 1/4~", written(voices(bars.get(0)).getFirst()));
+        assertEquals("1/4 -1/8 1/8 -1/2", written(voices(bars.get(1)).getFirst()));
+        Item tied = voices(bars.get(0)).getFirst().items.getLast();
+        assertSame(tied, tied.tiedTo.tiedFrom);
+        assertSame(tied.tiedTo, voices(bars.get(1)).getFirst().items.getFirst());
+    }
+
+    @Test
+    public void testAnUpbeat() {
+        List<Bar> bars = bars(List.of(sound(0, 0.75, "B3"), sound(0.75, 0.25, "B4"), sound(1, 4, "B4")), Meter.FOUR_FOUR, C, 1);
+        assertEquals(List.of(0, 1), bars.stream().map(Bar::number).toList());
+        assertEquals("1/8. 1/16", written(voices(bars.get(0)).getFirst()));
+        assertEquals("1/1", written(voices(bars.get(1)).getFirst()));
+        // A silent staff has a rest of one beat there, and no rest of a whole bar
+        Bar silent = bars(List.of(sound(1, 4, "B4")), Meter.FOUR_FOUR, C, 1).getFirst();
+        assertEquals("-1/4", written(voices(silent).getFirst()));
+        assertFalse(silent.items().getFirst().wholeBarRest);
+    }
+
+    @Test
+    public void testASilentBar() {
+        Bar bar = bars(List.of(sound(3, 3, "B4")), new Meter(3, 4), C, 0).getFirst();
+        assertEquals(1, bar.items().size());
+        assertTrue(bar.items().getFirst().wholeBarRest);
+    }
+
+    @Test
+    public void testNotesThatStartAndEndTogetherAreOneChord() {
+        Item chord = bars(List.of(sound(0, 4, "G4"), sound(0, 4, "C5", "E4"))).getFirst().items().getFirst();
+        assertEquals("[E4, G4, C5]", chord.heads.stream().map(head -> head.pitch).toList().toString());
+    }
+
+    @Test
+    public void testTwoVoices() {
+        Bar bar = bars(List.of(sound(0, 4, "C4"), sound(0, 1, "E5"), sound(1, 3, "D5"))).getFirst();
+        assertEquals(List.of("1/4 1/2.", "1/1"), voices(bar).stream().map(SheetMusicTest::written).toList());
+        assertTrue(voices(bar).get(0).items.stream().allMatch(item -> item.stemUp));
+        assertFalse(voices(bar).get(1).items.getFirst().stemUp);
+        IllegalArgumentException three = assertThrows(IllegalArgumentException.class,
+                () -> bars(List.of(sound(4, 4, "C4"), sound(4, 3, "E4"), sound(4, 2, "G4"))));
+        assertTrue(three.getMessage().startsWith("At beat 4.0, staff 1 needs more than two voices."), three.getMessage());
+    }
+
+    @Test
+    public void testVoicesMakePlaceForEachOther() {
+        // A half note C with a rest above it, as in the first prelude of Bach
+        Bar bach = bars(List.of(sound(0, 2, "G4"), sound(0.25, 1.75, "B4"))).getFirst();
+        Item rest = voices(bach).getFirst().items.getFirst();
+        assertTrue(rest.isRest());
+        assertTrue(rest.restStep - 4 > voices(bach).get(1).items.getFirst().highest(), "The rest is above the G");
+        // Neighbors don't fit above each other. The same note does, but not as a quarter note and a half note
+        assertTrue(lowIsAside(sound(0, 1, "A4"), sound(0, 2, "G4")));
+        assertFalse(lowIsAside(sound(0, 1, "C5"), sound(0, 2, "G4")));
+        assertFalse(lowIsAside(sound(0, 1, "G4"), sound(0, 0.5, "G4")));
+        assertTrue(lowIsAside(sound(0, 1, "G4"), sound(0, 2, "G4")));
+    }
+
+    private static boolean lowIsAside(Sound one, Sound other) {
+        return bars(List.of(one, other)).getFirst().items().stream().anyMatch(item -> item.aside);
+    }
+
+    @Test
+    public void testBeams() {
+        assertEquals(List.of(4, 4), beams(bars(melody(0.5, "C5 D5 E5 F5 G5 F5 E5 D5")).getFirst()));
+        assertEquals(List.of(4, 4, 4, 4), beams(bars(melody(0.25, "C5 D5 E5 F5 G5 F5 E5 D5 C5 D5 E5 F5 G5 F5 E5 D5")).getFirst()));
+        assertEquals(List.of(3, 3), beams(bars(melody(0.5, "C5 D5 E5 F5 G5 F5"), new Meter(6, 8), C, 0).getFirst()));
+        assertEquals(List.of(6), beams(bars(melody(0.5, "C5 D5 E5 F5 G5 F5"), new Meter(3, 4), C, 0).getFirst()));
+        // A rest breaks the beam, and one eighth note has a flag
+        Bar bar = bars(List.of(sound(0, 0.5, "C5"), sound(1, 0.5, "C5"), sound(1.5, 0.5, "C5"))).getFirst();
+        assertEquals(List.of(2), beams(bar));
+        assertEquals(List.of(true, false, false), bar.items().stream().filter(item -> !item.isRest()).map(item -> item.flag).toList());
+    }
+
+    private static List<Integer> beams(Bar bar) {
+        return voices(bar).getFirst().beams.stream().map(List::size).toList();
+    }
+
+    @Test
+    public void testTriplets() {
+        Voice voice = voices(bars(List.of(sound(0, 1.0 / 3, "C5"), sound(1.0 / 3, 1.0 / 3, "D5"), sound(2.0 / 3, 1.0 / 3, "E5"),
+                sound(1, 2.0 / 3, "C5"), sound(5.0 / 3, 1.0 / 3, "D5"))).getFirst()).getFirst();
+        assertEquals("1/8t 1/8t 1/8t 1/4t 1/8t -1/2", written(voice));
+        assertEquals(List.of(3, 2), voice.triplets.stream().map(List::size).toList());
+    }
+
+    @Test
+    public void testStemsStayCloseToTheStaff() {
+        assertTrue(bars(melody(1, "A4")).getFirst().items().getFirst().stemUp);
+        assertFalse(bars(melody(1, "B4")).getFirst().items().getFirst().stemUp);
+        assertFalse(bars(melody(1, "C5")).getFirst().items().getFirst().stemUp);
+        // One beam, one side
+        List<Item> beam = voices(bars(melody(0.5, "A4 A4 A4 A5")).getFirst()).getFirst().beams.getFirst();
+        assertTrue(beam.stream().noneMatch(item -> item.stemUp));
+    }
+
+    @Test
+    public void testAccidentalsCountUntilTheBarLine() {
+        List<Bar> bars = bars(melody(1, "F#4 F#4 F4 F#5 F#4"));
+        assertEquals(list(1, null, 0, 1), accidentals(bars.get(0)));
+        assertEquals(list(1, null).getFirst(), accidentals(bars.get(1)).getFirst());
+        // In D, an F sharp is normal and an F is not
+        assertEquals(list(null, 0, 1, null), accidentals(bars(melody(1, "F#4 F4 F#4 C#5"), Meter.FOUR_FOUR, KeySignature.of("D"), 0)
+                .getFirst()));
+        // The second part of a tied note doesn't need its sign again
+        List<Bar> tied = bars(List.of(sound(3, 2, "F#4"), sound(5, 1, "F#4")));
+        assertNull(tied.get(1).items().get(0).heads.getFirst().accidental);
+        assertEquals(1, tied.get(1).items().get(1).heads.getFirst().accidental);
+    }
+
+    @Test
+    public void testHeadsAndSignsDontTouch() {
+        List<Head> heads = bars(List.of(sound(0, 1, "C#5", "D#5", "E5"))).getFirst().items().getFirst().heads;
+        assertEquals(1, heads.stream().filter(head -> head.otherSide).count());
+        assertTrue(heads.get(1).otherSide);
+        assertEquals(List.of(1, 0), heads.stream().limit(2).map(head -> head.accidentalColumn).toList());
+    }
+
+    // The page
+
+    private static SheetMusic scale(int notes) {
+        SheetMusic music = new SheetMusic("Scale", 120);
+        for (int i = 0; i < notes; i++) {
+            music.add(1, 60 + i % 12);
+        }
+        return music;
+    }
+
+    @Test
+    public void testLinesAreFullAndInOrder() {
+        Engraver.Page page = scale(80).page(WIDTH);
+        assertTrue(page.lines().size() > 1);
+        assertEquals(page.lines().size(), scale(80).page(WIDTH).lines().size());
+        assertTrue(scale(80).page(WIDTH / 2).lines().size() > page.lines().size(), "Narrow paper needs more lines");
+        double y = 0;
+        int tick = 0;
+        for (Engraver.Line line : page.lines()) {
+            assertTrue(line.top() >= y, "Lines don't touch");
+            y = line.bottom();
+            assertEquals(tick, line.where().firstKey());
+            tick = line.where().lastKey();
+            double x = 0;
+            for (double next : line.where().values()) {
+                assertTrue(next > x, "From left to right");
+                x = next;
+            }
+            if (line != page.lines().getLast()) {
+                assertEquals(WIDTH - 2, x, 0.01);
+            }
+        }
+        assertEquals(80 * 96, tick);
+        assertTrue(y < page.height());
+    }
+
+    @Test
+    public void testNothingFallsOffThePaper() {
+        SheetMusic music = new SheetMusic("Everything", 100);
+        music.setKey("Eb");
+        SheetMusic.Staff high = music.addStaff("Violin", Clef.TREBLE);
+        SheetMusic.Staff low = music.addStaff("Cello", Clef.BASS);
+        for (int i = 0; i < 40; i++) {
+            high.add(0.75, 108 - i, 60 + i);
+            high.add(0.25, "F##4", "G4", "Abb5");
+            high.add(1.0 / 3, "C5");
+            high.add(2.0 / 3, "C5");
+            high.addRest(0.5);
+            high.add(4.5, "Bb4");
+            low.add(4, 21 + i);
+            music.addText(i, "Am7♭5");
+        }
+        for (double width : new double[] {45, 70, WIDTH, 300}) {
+            Engraver.Page page = music.page(width);
+            for (Engraver.Line line : page.lines()) {
+                for (Engraver.Mark mark : line.marks()) {
+                    var place = mark.shape().getBounds2D();
+                    assertTrue(place.getMinX() >= 0 && place.getMinY() >= 0 && place.getMaxY() <= page.height(), width + " " + place);
+                    assertTrue(width < WIDTH || place.getMaxX() <= width, width + " " + place);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void testAllNotesAreOnThePageAtTheirTime() {
+        Engraver.Page page = scale(9).page(WIDTH);
+        List<Integer> starts = page.lines().stream().flatMap(line -> line.marks().stream()).filter(mark -> mark.end() > 0)
+                .map(Engraver.Mark::start).distinct().sorted().toList();
+        assertEquals(IntStream.range(0, 9).map(i -> 96 * i).boxed().toList(), starts);
+    }
+
+    @Test
+    public void testTheNoteOfNowIsRed() {
+        SheetMusic music = scale(4);
+        assertEquals(0, red(music, -1));
+        int first = red(music, 0);
+        assertTrue(first > 20, first + " red pixels");
+        assertTrue(red(music, 3.5) > 20);
+        assertEquals(0, red(music, 4), "The music is over");
+    }
+
+    private static int red(SheetMusic music, double beat) {
+        return count(music, beat, new Color(0xC8452F));
+    }
+
+    private static int count(SheetMusic music, double beat, Color color) {
+        Engraver.Page page = music.page(WIDTH);
+        BufferedImage picture = new BufferedImage(1100, (int) (8 * page.height()), BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = picture.createGraphics();
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, picture.getWidth(), picture.getHeight());
+        SheetMusic.draw(g, page, 8, beat);
+        g.dispose();
+        return (int) IntStream.of(picture.getRGB(0, 0, picture.getWidth(), picture.getHeight(), null, 0, picture.getWidth()))
+                .filter(pixel -> pixel == color.getRGB()).count();
+    }
+
+    @Test
+    public void testAPartWithItsOwnColor() {
+        SheetMusic music = new SheetMusic("Blue", 100);
+        SheetMusic.Staff staff = music.addStaff(Clef.TREBLE);
+        staff.add(1, "C5");
+        staff.add(1, "D5");
+        staff.setColor(1, 1, Color.BLUE);
+        List<Color> colors = music.page(WIDTH).lines().getFirst().marks().stream().filter(mark -> mark.end() > 0)
+                .filter(mark -> mark.start() == 96).map(Engraver.Mark::color).distinct().toList();
+        assertEquals(List.of(Color.BLUE), colors);
+        assertTrue(count(music, -1, Color.BLUE) > 20);
+    }
+
+    @Test
+    public void testThePaperOfTheWindow() {
+        SheetMusic.Paper paper = scale(200).new Paper();
+        assertEquals(new Dimension(1100, 720), paper.getPreferredScrollableViewportSize());
+        int height = paper.getPreferredSize().height;
+        assertTrue(height > 720, "Long music is higher than the window");
+        paper.zoom(1.5);
+        assertTrue(paper.getPreferredSize().height > height);
+        assertTrue(scale(4).new Paper().getPreferredScrollableViewportSize().height < 300, "Short music has a small window");
+    }
+
+    // The music
+
+    @Test
+    public void testYouHearWhatYouSee() {
+        SheetMusic music = new SheetMusic("Two hands", 100);
+        SheetMusic.Staff right = music.addStaff(Clef.TREBLE);
+        SheetMusic.Staff left = music.addStaff(Clef.BASS);
+        right.add(1, "C5");
+        right.addRest(1);
+        right.add(1, "F#5", "D5");
+        left.add(4, "C3");
+        left.addRest(1);
+        assertEquals(5, music.beats());
+        assertEquals(3, right.beats());
+        SimpleSound sound = music.sound(Instrument.PIANO);
+        assertEquals(5, sound.beats());
+        assertEquals(List.of(48, 72), sound.notesAt(0.5));
+        assertEquals(List.of(48), sound.notesAt(1.5));
+        assertEquals(List.of(48, 74, 78), sound.notesAt(2.5));
+        assertEquals(List.of(), sound.notesAt(4.5));
+    }
+
+    @Test
+    public void testTheClefFollowsTheNotes() {
+        assertEquals(Clef.TREBLE.glyph(), 0xE050);
+        SheetMusic low = new SheetMusic("Low", 100);
+        low.add(1, "C2");
+        SheetMusic high = new SheetMusic("Low", 100);
+        high.addStaff(Clef.BASS).add(1, "C2");
+        assertEquals(high.page(WIDTH).lines().getFirst().marks().size(), low.page(WIDTH).lines().getFirst().marks().size());
+    }
+
+    @Test
+    public void testEmptyMusicIsAnEmptyBar() {
+        SheetMusic music = new SheetMusic("Nothing", 100);
+        assertEquals(0, music.beats());
+        assertEquals(1, music.page(WIDTH).lines().size());
+    }
+
+    @Test
+    public void testErrorsTellWhatIsWrong() {
+        assertThrows(IllegalArgumentException.class, () -> new SheetMusic("Slow", 5));
+        SheetMusic music = new SheetMusic("Wrong", 100);
+        assertThrows(IllegalArgumentException.class, () -> music.add(1, "H4"));
+        assertThrows(IllegalArgumentException.class, () -> music.add(1, 128));
+        assertThrows(IllegalArgumentException.class, () -> music.add(0, "C4"));
+        assertThrows(IllegalArgumentException.class, () -> music.add(0.3, "C4"));
+        assertThrows(IllegalArgumentException.class, () -> music.add(1, new String[0]));
+        assertThrows(IllegalArgumentException.class, () -> music.addRest(-1));
+        assertThrows(IllegalArgumentException.class, () -> music.setTime(4, 3));
+        assertThrows(IllegalArgumentException.class, () -> music.setTime(0, 4));
+        assertThrows(IllegalArgumentException.class, () -> music.setUpbeat(-1));
+        assertThrows(IllegalArgumentException.class, () -> music.addText(-1, "Am"));
+        assertThrows(IllegalArgumentException.class, () -> music.addStaff(null));
+        assertEquals(0, music.beats());
+        music.addStaff(Clef.TREBLE);
+        music.addStaff(Clef.BASS);
+        assertThrows(IllegalStateException.class, () -> music.add(1, "C4"));
+    }
+
+    @Test
+    public void testWindowsPlayOneAfterTheOther() throws InterruptedException {
+        SimpleSound first = new SimpleSound(Instrument.PIANO, 500);
+        first.add(1, 60);
+        Turns.Turn turn = Turns.next(first);
+        Turns.Turn never = Turns.next(first);
+        never.stop();
+        for (int i = 0; i < 400 && turn.beat() >= 0; i++) {
+            Thread.sleep(5);
+        }
+        assertEquals(-1, turn.beat());
+        assertEquals(-1, never.beat());
+    }
+}

@@ -1,0 +1,591 @@
+package jquanta.common.sound;
+
+import java.awt.BasicStroke;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.Rectangle;
+import java.awt.RenderingHints;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.awt.geom.AffineTransform;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JComponent;
+import javax.swing.JFrame;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JViewport;
+import javax.swing.Scrollable;
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+import javax.swing.WindowConstants;
+
+/// Writes music on paper, the way musicians read it, and plays it. Three steps: create it, add notes, show it.
+///
+/// ```
+/// SheetMusic music = new SheetMusic("Ode to Joy", 100);
+/// music.add(1, "E4");             // one note, 1 beat long
+/// music.add(1, "E4");
+/// music.add(2, "C4", "F4");       // two notes together, 2 beats long
+/// music.show();
+/// ```
+///
+/// You write a note as its letter and its octave: "C4" is the C in the middle of the piano. A sharp is "F#4", and a flat is
+/// "Bb3". Numbers work too, just like in a [SimpleSound]: 60 is C4.
+///
+/// One beat is always a quarter note. You don't have to think about bar lines, beams, stems, rests and ties: they come by
+/// themselves. While the music plays, the notes that you hear are red.
+///
+/// Music for two hands, or for more instruments, has more than one staff. Add them with [#addStaff(Clef)].
+public final class SheetMusic {
+
+    private static final Color NOW = new Color(0xC8452F);
+    private static final Color BAND = new Color(0xFBE3C0);
+    // Not WIDTH and HEIGHT: every part of a window has those already, and they mean something else
+    private static final int WINDOW_WIDTH = 1100;
+    private static final int WINDOW_HEIGHT = 720;
+    /// The distance between two lines of a staff, in pixels.
+    private static final double SIZE = 8;
+    private static final double SMALLEST = 4;
+    private static final double LARGEST = 24;
+    private static final double ZOOM = 1.2;
+    private static final int MILLIS_PER_PICTURE = 25;
+    private static final int MIDDLE_C = 60;
+
+    /// A note, as a name or only as a number.
+    private record Name(int midi, Pitch pitch) {
+    }
+
+    private record Added(double start, double beats, List<Name> names) {
+    }
+
+    private record Colored(double start, double beats, Color color) {
+    }
+
+    private final String title;
+    private final double beatsPerMinute;
+    private final List<Staff> staves = new ArrayList<>();
+    private final List<Engraver.Words> words = new ArrayList<>();
+    private Instrument instrument = Instrument.PIANO;
+    private Meter meter = Meter.FOUR_FOUR;
+    private KeySignature key = KeySignature.NONE;
+    private double upbeat;
+    /// After [#show()], nothing changes anymore: the window may be reading it on the Swing thread.
+    private boolean shown;
+
+    /// Makes sheet music without notes.
+    ///
+    /// @param title          the name above the music
+    /// @param beatsPerMinute how many quarter notes there are in a minute. Most pop songs have between 90 and 130
+    /// @throws IllegalArgumentException if the number of beats is not between 10 and 500
+    public SheetMusic(String title, double beatsPerMinute) {
+        this.title = title;
+        this.beatsPerMinute = beatsPerMinute;
+        // It checks the number of beats
+        new SimpleSound(instrument, beatsPerMinute);
+    }
+
+    /// Chooses how the music is counted, such as 3 and 4 for a waltz. Without this, it is 4/4: four quarter notes in a bar.
+    ///
+    /// @param counts how many there are in a bar
+    /// @param note   what you count: 4 for quarter notes, and 8 for eighth notes. An eighth note is half a beat
+    /// @throws IllegalArgumentException if there is no such time
+    public void setTime(int counts, int note) {
+        notShownYet();
+        meter = new Meter(counts, note);
+    }
+
+    /// Chooses the key, such as "D", "Bb" or "Em" for E minor. It gets its sharps or flats at the start of every line. Without
+    /// this, there are none.
+    ///
+    /// @throws IllegalArgumentException if there is no such key
+    public void setKey(String key) {
+        notShownYet();
+        this.key = KeySignature.of(key);
+    }
+
+    /// Lets the music start with a short bar, as "Happy birthday" does. Musicians call this an upbeat.
+    ///
+    /// @param beats how many beats come before the first whole bar
+    /// @throws IllegalArgumentException if it is less than 0, or sheet music can't show it
+    public void setUpbeat(double beats) {
+        notShownYet();
+        if (!(beats >= 0 && Double.isFinite(beats))) {
+            throw new IllegalArgumentException("An upbeat has 0 beats or more, not " + beats + ".");
+        }
+        NoteValue.ticksOf(beats);
+        upbeat = beats;
+    }
+
+    /// Chooses the instrument. Without this, it is a piano. In the window, you can still choose another one.
+    public void setInstrument(Instrument instrument) {
+        notShownYet();
+        this.instrument = instrument;
+    }
+
+    /// Adds a staff below those that are there already. For the piano, the first one has a treble clef for the right hand, and
+    /// the second one a bass clef for the left hand.
+    ///
+    /// @return the staff, to add notes to it
+    public Staff addStaff(Clef clef) {
+        return addStaff("", clef);
+    }
+
+    /// Adds a staff with a name, such as "Violin 1".
+    ///
+    /// @return the staff, to add notes to it
+    public Staff addStaff(String name, Clef clef) {
+        notShownYet();
+        if (clef == null) {
+            throw new IllegalArgumentException("A staff needs a clef, such as Clef.TREBLE.");
+        }
+        Staff staff = new Staff(name, clef);
+        staves.add(staff);
+        return staff;
+    }
+
+    /// Adds notes that sound together, after everything that is there already. This is for music with one staff. Notes around
+    /// and above the middle of the piano get a treble clef, and low notes a bass clef.
+    ///
+    /// @param beats how long they sound
+    /// @param notes their names, such as "C4", "F#4" or "Bb3"
+    /// @throws IllegalArgumentException if a note doesn't exist, or sheet music has no note of this length
+    public void add(double beats, String... notes) {
+        only().add(beats, notes);
+    }
+
+    /// Adds notes that sound together, after everything that is there already. This is for music with one staff.
+    ///
+    /// @param beats how long they sound
+    /// @param notes their numbers. 60 is the C in the middle of the piano
+    /// @throws IllegalArgumentException if a note doesn't exist, or sheet music has no note of this length
+    public void add(double beats, int... notes) {
+        only().add(beats, notes);
+    }
+
+    /// Adds silence, after everything that is there already. This is for music with one staff.
+    ///
+    /// @param beats how long it is silent
+    /// @throws IllegalArgumentException if sheet music has no rest of this length
+    public void addRest(double beats) {
+        only().addRest(beats);
+    }
+
+    private Staff only() {
+        notShownYet();
+        if (staves.isEmpty()) {
+            staves.add(new Staff("", null));
+        }
+        if (staves.size() > 1) {
+            throw new IllegalStateException("This music has " + staves.size() + " staves. Add the notes to one of them.");
+        }
+        return staves.getFirst();
+    }
+
+    /// Writes a few words above the music, such as the name of a chord.
+    ///
+    /// @param beat where they are, in beats from the start
+    /// @param text the words
+    /// @throws IllegalArgumentException if the beat is less than 0
+    public void addText(double beat, String text) {
+        notShownYet();
+        checkStart(beat);
+        words.add(new Engraver.Words((int) Math.round(beat * NoteValue.QUARTER), text));
+    }
+
+    /// How long all the music lasts, in beats.
+    public double beats() {
+        return staves.stream().mapToDouble(staff -> staff.end).max().orElse(0);
+    }
+
+    private void notShownYet() {
+        if (shown) {
+            throw new IllegalStateException("This music is shown already, so it can't change anymore. Add everything before "
+                    + "show().");
+        }
+    }
+
+    private static void checkStart(double start) {
+        if (!(start >= 0 && Double.isFinite(start))) {
+            throw new IllegalArgumentException("The music starts at beat 0, so nothing can start at beat " + start + ".");
+        }
+    }
+
+    /// Five lines with notes on them, for one hand or for one instrument.
+    public final class Staff {
+
+        private final String name;
+        /// Null if the notes decide.
+        private final Clef clef;
+        private final List<Added> notes = new ArrayList<>();
+        private final List<Colored> colors = new ArrayList<>();
+        private double end;
+
+        private Staff(String name, Clef clef) {
+            this.name = name;
+            this.clef = clef;
+        }
+
+        /// Adds notes that sound together, after everything that is on this staff already.
+        ///
+        /// @param beats how long they sound
+        /// @param notes their names, such as "C4", "F#4" or "Bb3"
+        /// @throws IllegalArgumentException if a note doesn't exist, or sheet music has no note of this length
+        public void add(double beats, String... notes) {
+            addAt(end, beats, notes);
+        }
+
+        /// Adds notes that sound together, after everything that is on this staff already.
+        ///
+        /// @param beats how long they sound
+        /// @param notes their numbers. 60 is the C in the middle of the piano
+        /// @throws IllegalArgumentException if a note doesn't exist, or sheet music has no note of this length
+        public void add(double beats, int... notes) {
+            addAt(end, beats, notes);
+        }
+
+        /// Adds notes at a beat that you choose. They may start while others still sound. Then the staff has two voices: the
+        /// high one with its stems up, and the low one with its stems down. More than two don't fit on one staff.
+        ///
+        /// @param start the beat at which they start. The music starts at beat 0
+        /// @param beats how long they sound
+        /// @param notes their names, such as "C4", "F#4" or "Bb3"
+        /// @throws IllegalArgumentException if a note doesn't exist, or sheet music has no note at this place or of this length
+        public void addAt(double start, double beats, String... notes) {
+            add(start, beats, Stream.of(notes).map(Pitch::of).map(pitch -> new Name(pitch.midi(), pitch)).toList());
+        }
+
+        /// Adds notes at a beat that you choose. They may start while others still sound.
+        ///
+        /// @param start the beat at which they start. The music starts at beat 0
+        /// @param beats how long they sound
+        /// @param notes their numbers. 60 is the C in the middle of the piano
+        /// @throws IllegalArgumentException if a note doesn't exist, or sheet music has no note at this place or of this length
+        public void addAt(double start, double beats, int... notes) {
+            for (int note : notes) {
+                if (note < 0 || note > SimpleSound.HIGHEST_NOTE) {
+                    throw new IllegalArgumentException("A note has a number from 0 to " + SimpleSound.HIGHEST_NOTE + ", not "
+                            + note + ".");
+                }
+            }
+            add(start, beats, IntStream.of(notes).mapToObj(note -> new Name(note, null)).toList());
+        }
+
+        private void add(double start, double beats, List<Name> names) {
+            notShownYet();
+            checkStart(start);
+            checkBeats(beats);
+            if (names.isEmpty()) {
+                throw new IllegalArgumentException("There are no notes. Do you want silence? Then use addRest.");
+            }
+            NoteValue.ticksOf(start);
+            notes.add(new Added(start, beats, names));
+            end = Math.max(end, start + beats);
+        }
+
+        /// Adds silence, after everything that is on this staff already.
+        ///
+        /// @param beats how long it is silent
+        /// @throws IllegalArgumentException if sheet music has no rest of this length
+        public void addRest(double beats) {
+            notShownYet();
+            checkBeats(beats);
+            end += beats;
+        }
+
+        /// Where the next note comes, in beats from the start: everything on this staff is over then.
+        public double beats() {
+            return end;
+        }
+
+        private static void checkBeats(double beats) {
+            if (!(beats > 0 && Double.isFinite(beats))) {
+                throw new IllegalArgumentException("Notes and rests last more than 0 beats, not " + beats + ".");
+            }
+            NoteValue.ticksOf(beats);
+        }
+
+        /// Gives the notes in a part of this staff their own color, for example to show a melody that comes back.
+        ///
+        /// @param start the first beat of the part
+        /// @param beats how long the part is
+        /// @param color the color of every note that starts in it
+        /// @throws IllegalArgumentException if the start is less than 0, or the number of beats is not more than 0
+        public void setColor(double start, double beats, Color color) {
+            notShownYet();
+            checkStart(start);
+            checkBeats(beats);
+            colors.add(new Colored(start, beats, color));
+        }
+
+        private Clef clef() {
+            if (clef != null) {
+                return clef;
+            }
+            double average = notes.stream().flatMap(added -> added.names.stream()).mapToInt(Name::midi).average().orElse(MIDDLE_C);
+            return average >= MIDDLE_C - 1 ? Clef.TREBLE : Clef.BASS;
+        }
+
+        private List<Bars.Sound> sounds() {
+            return notes.stream().map(added -> new Bars.Sound(NoteValue.ticksOf(added.start), NoteValue.ticksOf(added.beats),
+                    added.names.stream().map(name -> name.pitch != null ? name.pitch : key.spell(name.midi)).toList(),
+                    color(added.start))).toList();
+        }
+
+        private Color color(double start) {
+            Color color = null;
+            for (Colored part : colors) {
+                if (start > part.start - 1e-6 && start < part.start + part.beats - 1e-6) {
+                    color = part.color;
+                }
+            }
+            return color;
+        }
+    }
+
+    /// The music as sound.
+    SimpleSound sound(Instrument instrument) {
+        SimpleSound sound = new SimpleSound(instrument, beatsPerMinute);
+        for (Staff staff : staves) {
+            for (Added added : staff.notes) {
+                sound.addAt(added.start, added.beats, added.names.stream().mapToInt(Name::midi).toArray());
+            }
+        }
+        double silence = beats() - sound.beats();
+        if (silence > 0) {
+            sound.addRest(silence);
+        }
+        return sound;
+    }
+
+    /// The music on paper of this width, counted in the distance between two lines of a staff.
+    Engraver.Page page(double width) {
+        List<Staff> used = staves.isEmpty() ? List.of(new Staff("", Clef.TREBLE)) : staves;
+        List<Clef> clefs = used.stream().map(Staff::clef).toList();
+        // Every page writes the notes again, because the engraver puts the places in them
+        List<Bars.Bar> bars = Bars.of(used.stream().map(Staff::sounds).toList(), clefs, meter, key, NoteValue.ticksOf(upbeat),
+                (int) Math.round(beats() * NoteValue.QUARTER));
+        return Engraver.page(title, bars, clefs, used.stream().map(staff -> staff.name).toList(), meter, key, words, width);
+    }
+
+    /// Opens a window with the music, and plays it. If other sheet music plays, it waits until that is over.
+    ///
+    /// Add everything before this. After it, the music doesn't change anymore, so a change is an [IllegalStateException].
+    ///
+    /// @throws IllegalArgumentException if the notes don't fit on paper, for example because a staff needs more than two voices
+    public void show() {
+        // If something is wrong with the notes, you see it in your own program, and not in the window
+        page(WINDOW_WIDTH / SIZE);
+        shown = true;
+        SwingUtilities.invokeLater(() -> new Window().open());
+    }
+
+    /// Draws the page.
+    ///
+    /// @param beat the beat of now, or less than 0 if the music doesn't play
+    static void draw(Graphics2D g, Engraver.Page page, double size, double beat) {
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+        g.setStroke(new BasicStroke(1));
+        Rectangle clip = g.getClipBounds();
+        AffineTransform before = g.getTransform();
+        g.scale(size, size);
+        drawMarks(g, page.marks(), -1);
+        double tick = beat * NoteValue.QUARTER;
+        for (Engraver.Line line : page.lines()) {
+            if (clip != null && !clip.intersects(place(line, page, size))) {
+                continue;
+            }
+            boolean now = beat >= 0 && line.has(tick);
+            if (now) {
+                g.setColor(BAND);
+                g.fill(Engraver.now(line, tick));
+            }
+            drawMarks(g, line.marks(), now ? tick : -1);
+        }
+        g.setTransform(before);
+    }
+
+    private static void drawMarks(Graphics2D g, List<Engraver.Mark> marks, double tick) {
+        for (Engraver.Mark mark : marks) {
+            g.setColor(tick >= mark.start() && tick < mark.end() ? NOW : mark.color());
+            g.fill(mark.shape());
+        }
+    }
+
+    /// The pixels of a line, with a bit around it.
+    private static Rectangle place(Engraver.Line line, Engraver.Page page, double size) {
+        return new Rectangle(0, (int) ((line.top() - 1) * size), (int) Math.ceil(page.width() * size),
+                (int) Math.ceil((line.bottom() - line.top() + 2) * size));
+    }
+
+    /// The paper. It is as wide as the window, and as high as the music.
+    final class Paper extends JPanel implements Scrollable {
+
+        private double size = SIZE;
+        private Engraver.Page page;
+        private double pageSize;
+        private int pageWidth;
+        private double beat = -1;
+        private Engraver.Line playing;
+
+        Paper() {
+            setBackground(Color.WHITE);
+            getAccessibleContext().setAccessibleName(title);
+        }
+
+        private Engraver.Page page() {
+            int width = getParent() instanceof JViewport viewport && viewport.getWidth() > 0 ? viewport.getWidth()
+                    : getWidth() > 0 ? getWidth() : WINDOW_WIDTH;
+            if (page == null || width != pageWidth || size != pageSize) {
+                pageWidth = width;
+                pageSize = size;
+                page = SheetMusic.this.page(width / size);
+                playing = null;
+            }
+            return page;
+        }
+
+        void zoom(double factor) {
+            size = Math.clamp(size * factor, SMALLEST, LARGEST);
+            revalidate();
+            repaint();
+        }
+
+        /// Shows this beat. Only the line of now is drawn again, and the paper moves along with the music.
+        void show(double beat) {
+            this.beat = beat;
+            Engraver.Page page = page();
+            Engraver.Line now = page.lines().stream().filter(line -> beat >= 0 && line.has(beat * NoteValue.QUARTER))
+                    .findFirst().orElse(null);
+            if (playing != null) {
+                repaint(place(playing, page, size));
+            }
+            if (now != null) {
+                repaint(place(now, page, size));
+                if (now != playing) {
+                    // The next line is in view as well, so you can read ahead
+                    int next = Math.min(page.lines().size() - 1, page.lines().indexOf(now) + 1);
+                    scrollRectToVisible(place(page.lines().get(next), page, size));
+                    scrollRectToVisible(place(now, page, size));
+                }
+            }
+            playing = now;
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            super.paintComponent(graphics);
+            Graphics2D g = (Graphics2D) graphics.create();
+            draw(g, page(), size, beat);
+            g.dispose();
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            Engraver.Page page = page();
+            return new Dimension((int) (page.width() * size), (int) Math.ceil(page.height() * size));
+        }
+
+        @Override
+        public Dimension getPreferredScrollableViewportSize() {
+            return new Dimension(WINDOW_WIDTH, Math.min(WINDOW_HEIGHT, getPreferredSize().height + 20));
+        }
+
+        @Override
+        public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) {
+            return (int) (3 * size);
+        }
+
+        @Override
+        public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) {
+            return visible.height * 3 / 4;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportWidth() {
+            return true;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportHeight() {
+            return getParent() != null && getPreferredSize().height < getParent().getHeight();
+        }
+    }
+
+    /// The window: the paper, and the buttons below it.
+    final class Window {
+
+        private final Paper paper = new Paper();
+        private Instrument chosen = instrument;
+        private Turns.Turn turn;
+
+        JComponent inside() {
+            JScrollPane scroll = new JScrollPane(paper, JScrollPane.VERTICAL_SCROLLBAR_ALWAYS,
+                    JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+            scroll.setBorder(null);
+            JPanel buttons = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 6));
+            buttons.add(button("Play again", _ -> play(true)));
+            buttons.add(button("Stop", _ -> stop()));
+            JComboBox<Instrument> instruments = new JComboBox<>(Instrument.values());
+            instruments.setSelectedItem(chosen);
+            instruments.addActionListener(_ -> {
+                chosen = (Instrument) instruments.getSelectedItem();
+                if (turn != null && turn.beat() >= 0) {
+                    play(true);
+                }
+            });
+            buttons.add(instruments);
+            buttons.add(button("+", _ -> paper.zoom(ZOOM)));
+            buttons.add(button("-", _ -> paper.zoom(1 / ZOOM)));
+            JPanel inside = new JPanel(new BorderLayout());
+            inside.add(scroll);
+            inside.add(buttons, BorderLayout.SOUTH);
+            return inside;
+        }
+
+        private static JButton button(String text, java.awt.event.ActionListener action) {
+            JButton button = new JButton(text);
+            button.addActionListener(action);
+            return button;
+        }
+
+        private void play(boolean now) {
+            stop();
+            turn = now ? Turns.now(sound(chosen)) : Turns.next(sound(chosen));
+        }
+
+        private void stop() {
+            if (turn != null) {
+                turn.stop();
+            }
+        }
+
+        void open() {
+            JFrame window = new JFrame(title);
+            window.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+            window.add(inside());
+            window.pack();
+            window.setLocationRelativeTo(null);
+            Timer timer = new Timer(MILLIS_PER_PICTURE, _ -> paper.show(turn == null ? -1 : turn.beat()));
+            window.addWindowListener(new WindowAdapter() {
+                @Override
+                public void windowClosed(WindowEvent event) {
+                    timer.stop();
+                    stop();
+                }
+            });
+            window.setVisible(true);
+            timer.start();
+            play(false);
+        }
+    }
+}

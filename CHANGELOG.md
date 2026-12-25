@@ -6,6 +6,13 @@ Every version of JQuanta Common, newest first. The version on top, with "Not rel
 
 Not released yet.
 
+Sheet music: write notes, see them on paper the way musicians read them, and hear them.
+
+### Added
+
+- `SheetMusic`, in the package `jquanta.common.sound`: give it notes such as "C4" or "F#4", and it writes them on paper and plays them. The notes that you hear are red. Bar lines, beams, stems, rests, ties, triplets, sharps and flats come by themselves, and the music continues on a new line when a line is full. It can have more than one staff, for example for two hands on a piano or for a few violins, and two voices on one staff. You choose the key, the time (such as 3/4), words above the music (such as the names of chords) and a color for a part of the notes. In the window, you can play it again, choose another instrument, and make it larger or smaller.
+- `SheetMusicExample`, between the tests: the start of the Ode to Joy.
+
 ## 0.4.0 (24 December 2026)
 
 Six new animations: grids, waves, particles, histograms, vector fields and moving things on a map, zoom where you want it, and sound.

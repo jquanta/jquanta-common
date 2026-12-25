@@ -82,7 +82,30 @@ Every note is a number, like the keys of a piano from left to right: 60 is the C
 
 `play()` waits until the music is done. `start()` doesn't, and then `beat()` tells where the music is, so an animation can move with it. With `-Djquanta.sound=off`, everything is silent and `play()` doesn't wait: good for tests.
 
-It is in the package `jquanta.common.sound`. `SoundExample`, between the tests, plays four chords.
+`SoundExample`, between the tests, plays four chords.
+
+### Sheet music
+
+`SheetMusic` writes notes on paper, the way musicians read them, and plays them. The notes that you hear are red.
+
+```java
+SheetMusic music = new SheetMusic("Two hands", 100);
+music.setKey("D");
+SheetMusic.Staff right = music.addStaff(Clef.TREBLE);
+SheetMusic.Staff left = music.addStaff(Clef.BASS);
+right.add(1, "F#4");              // one note, 1 beat long
+right.add(1, "G4");
+right.add(2, "A4");
+left.add(4, "D3", "A3");          // two notes together, 4 beats long
+music.addText(0, "D");            // the name of the chord
+music.show();
+```
+
+You write a note as its letter and its octave: "C4" is the C in the middle of the piano. Numbers work too, just like in `SimpleSound`. Bar lines, beams, rests, ties, sharps and flats come by themselves. One beat is always a quarter note.
+
+It doesn't do everything yet: there are no slurs, no signs for loud and soft, no repeats, no changes of key or time halfway, and no more than two voices on one staff. `SheetMusicExample`, between the tests, plays the start of the Ode to Joy.
+
+All of this is in the package `jquanta.common.sound`.
 
 ## Numbers
 
@@ -115,5 +138,6 @@ As long as the version begins with 0, a next version can still change how you us
 
 - **The maps** are © [Mapbox](https://www.mapbox.com/about/maps/) and © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). These names have to stay on the map. The Mapbox logo belongs to Mapbox.
 - **[JXMapViewer2](https://github.com/msteiger/jxmapviewer2)** moves and zooms the map. It has its own license, the LGPL. We use it as it is, as a separate library.
+- **The signs of the sheet music** come from the font [Bravura](https://github.com/steinbergmedia/bravura) of Steinberg. It has its own license, the [SIL Open Font License](src/main/resources/jquanta/common/sound/Bravura-license.txt). We use it as it is.
 
 Free to use, change and share under the [BSD 3-Clause license](LICENSE).
