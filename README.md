@@ -107,6 +107,8 @@ You write a note as its letter and its octave: "C4" is the C in the middle of th
 
 Do you have an animation that plays the same music already? Then `music.panel(...)` gives you the paper without sound, to put in a window of your own. You tell it the beat of now, for example with the `beat()` of a `SimpleSound`, and the red notes follow.
 
+Do you draw a picture about keys? `SheetMusic.drawKey(...)` draws a short staff in it, with the sharps or flats of one key.
+
 It doesn't do everything yet: there are no slurs, no signs for loud and soft, no repeats, no changes of key or time halfway, and no more than two voices on one staff. `SheetMusicExample`, between the tests, plays the start of the Ode to Joy.
 
 All of this is in the package `jquanta.common.sound`.

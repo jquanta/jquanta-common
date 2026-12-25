@@ -512,6 +512,31 @@ public final class SheetMusic {
         return new Following(beat);
     }
 
+    /// Draws a key in a picture of your own: five short lines with a clef, and the sharps or flats of that key.
+    ///
+    /// ```
+    /// SheetMusic.drawKey(g, Clef.TREBLE, "D", 100, 50, 24);
+    /// ```
+    ///
+    /// @param g      where it draws
+    /// @param clef   the sign at the start
+    /// @param key    the key, such as "D", "Bb" or "Em" for E minor
+    /// @param x      the middle, from left to right
+    /// @param y      the line in the middle
+    /// @param height the distance from the lowest line to the highest one. A clef can be larger than that
+    /// @throws IllegalArgumentException if there is no such key
+    public static void drawKey(Graphics2D g, Clef clef, String key, double x, double y, double height) {
+        KeySignature signature = KeySignature.of(key);
+        double size = height / Engraver.STAFF_HEIGHT;
+        Graphics2D paper = (Graphics2D) g.create();
+        paper.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        paper.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+        paper.translate(x - Engraver.keyWidth(signature) * size / 2, y - height / 2);
+        paper.scale(size, size);
+        drawMarks(paper, Engraver.key(clef, signature), -1);
+        paper.dispose();
+    }
+
     /// Draws the page.
     ///
     /// @param beat the beat of now, or less than 0 if the music doesn't play

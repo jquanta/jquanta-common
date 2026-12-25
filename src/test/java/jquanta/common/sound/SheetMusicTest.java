@@ -572,6 +572,25 @@ public class SheetMusicTest {
         assertThrows(IllegalArgumentException.class, () -> music.panel(() -> 0));
     }
 
+    @Test
+    public void testAKeyInAPictureOfYourOwn() {
+        // Five lines and a clef, and then the sharps or flats
+        assertEquals(6, Engraver.key(Clef.TREBLE, C).size());
+        assertEquals(8, Engraver.key(Clef.TREBLE, KeySignature.of("D")).size());
+        assertEquals(12, Engraver.key(Clef.BASS, KeySignature.of("Gb")).size());
+
+        BufferedImage picture = new BufferedImage(200, 100, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = picture.createGraphics();
+        SheetMusic.drawKey(g, Clef.TREBLE, "C#", 100, 50, 24);
+        g.dispose();
+        List<Integer> used = IntStream.range(0, 200 * 100).filter(i -> picture.getRGB(i % 200, i / 200) != 0).boxed().toList();
+        // Seven sharps: 11.3 distances of 6 pixels wide, with the middle at 100
+        assertEquals(66, used.stream().mapToInt(i -> i % 200).min().orElseThrow(), 1);
+        assertEquals(134, used.stream().mapToInt(i -> i % 200).max().orElseThrow(), 1);
+        assertTrue(used.stream().allMatch(i -> i / 200 > 50 - 30 && i / 200 < 50 + 30));
+        assertThrows(IllegalArgumentException.class, () -> SheetMusic.drawKey(picture.createGraphics(), Clef.TREBLE, "G#", 0, 0, 24));
+    }
+
     /// Without a screen, nobody else gives the parts of a window their places.
     private static void layOut(Container container) {
         container.doLayout();

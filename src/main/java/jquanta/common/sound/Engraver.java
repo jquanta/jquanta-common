@@ -41,9 +41,14 @@ final class Engraver {
 
     private static final double STEM_LENGTH = 3.5;
     private static final double SHORTEST_STEM = 2.9;
-    private static final double STAFF_HEIGHT = 4;
+    /// The distance from the lowest line of a staff to the highest one.
+    static final double STAFF_HEIGHT = 4;
     private static final double BETWEEN_STAVES = 5;
     private static final double BETWEEN_LINES = 5;
+    private static final double BEFORE_CLEF = 0.7;
+    /// From the start of the staff to the first sharp or flat.
+    private static final double BEFORE_KEY = 3.7;
+    private static final double AFTER_KEY = 0.3;
     private static final double AFTER_BAR_LINE = 1.1;
     private static final double BEFORE_BAR_LINE = 0.4;
     /// The last bar line has a thick one next to it.
@@ -435,22 +440,39 @@ final class Engraver {
 
     private void drawStaff(int staff, int row, double left, double end) {
         List<Mark> marks = staves.get(staff);
-        for (int line = 0; line <= STAFF_HEIGHT; line++) {
-            marks.add(new Mark(new Rectangle2D.Double(left, line - STAFF_LINE / 2, end - left, STAFF_LINE), STAFF, 0, 0));
-        }
-        Clef clef = clefs.get(staff);
-        double x = left + 0.7;
-        marks.add(sign(MusicFont.shape(clef.glyph(), x, y(clef.step()))));
-        x += 3;
-        int accidental = MusicFont.accidental(key.hasSharps() ? 1 : -1);
-        for (int i = 0; i < key.count(); i++) {
-            marks.add(sign(MusicFont.shape(accidental, x + i, y(key.step(i) + clef.keyShift()))));
-        }
-        x += key.count() + 0.3;
+        double x = drawKey(marks, clefs.get(staff), key, left, end);
         if (row == 0) {
             drawNumber(marks, meter.top(), x, 1);
             drawNumber(marks, meter.bottom(), x, 3);
         }
+    }
+
+    /// Only the start of a staff, from 0 to [#keyWidth]: the five lines, the clef, and the sharps or flats.
+    static List<Mark> key(Clef clef, KeySignature key) {
+        List<Mark> marks = new ArrayList<>();
+        drawKey(marks, clef, key, 0, keyWidth(key));
+        return marks;
+    }
+
+    /// How wide that is. The room after it is a bit more than in a piece, because nothing follows.
+    static double keyWidth(KeySignature key) {
+        return BEFORE_KEY + key.count() + 2 * AFTER_KEY;
+    }
+
+    /// Draws the five lines, the clef, and the sharps or flats.
+    ///
+    /// @return where the next sign can come
+    private static double drawKey(List<Mark> marks, Clef clef, KeySignature key, double left, double end) {
+        for (int line = 0; line <= STAFF_HEIGHT; line++) {
+            marks.add(new Mark(new Rectangle2D.Double(left, line - STAFF_LINE / 2, end - left, STAFF_LINE), STAFF, 0, 0));
+        }
+        marks.add(sign(MusicFont.shape(clef.glyph(), left + BEFORE_CLEF, y(clef.step()))));
+        double x = left + BEFORE_KEY;
+        int accidental = MusicFont.accidental(key.hasSharps() ? 1 : -1);
+        for (int i = 0; i < key.count(); i++) {
+            marks.add(sign(MusicFont.shape(accidental, x + i, y(key.step(i) + clef.keyShift()))));
+        }
+        return x + key.count() + AFTER_KEY;
     }
 
     /// The counts of a bar, with the middle of the number here.
