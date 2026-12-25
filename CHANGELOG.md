@@ -9,6 +9,7 @@ Not released yet.
 ### Added
 
 - `SheetMusic.panel(...)`: the music on paper without sound, for a window of your own. It follows the beat of something else that plays, such as an animation.
+- `SheetMusic.drawKey(...)`: the sharps or flats of a key on a short staff, in a picture of your own.
 
 ## 0.5.0 (25 December 2026)
 
