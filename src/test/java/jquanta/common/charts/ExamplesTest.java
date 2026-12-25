@@ -26,13 +26,17 @@ public class ExamplesTest {
 
     @Test
     public void testGridExample() {
-        GridAnimation town = GridExample.create();
-        GridAnimation.Model model = town.new Model();
-        play(model, 6, 1);
+        GridAnimation measles = GridExample.create();
+        GridAnimation.Model model = measles.new Model();
         int changed = 0;
-        for (double[] row : model.now) {
-            for (double cell : row) {
-                changed += cell == 1 || cell == 2 ? 1 : 0;
+        // Sometimes the first person is better again before anybody else gets ill. Not ten times in a row
+        for (int town = 0; town < 10 && changed <= 1; town++) {
+            play(model, 6, 1);
+            changed = 0;
+            for (double[] row : model.now) {
+                for (double cell : row) {
+                    changed += cell == 1 || cell == 2 ? 1 : 0;
+                }
             }
         }
         assertTrue(changed > 1, "the measles spread");
