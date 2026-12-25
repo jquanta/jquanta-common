@@ -9,13 +9,16 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.event.ActionListener;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.geom.AffineTransform;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
+import java.util.function.DoubleSupplier;
 import java.util.stream.DoubleStream;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -490,6 +493,25 @@ public final class SheetMusic {
         SwingUtilities.invokeLater(() -> new Window().open());
     }
 
+    /// Makes the music on paper without sound, to put in a window of your own. It follows something else that plays, such as an
+    /// animation with a [SimpleSound]: the notes of now are red, and the paper moves along. Below it are two buttons, to make it
+    /// larger and smaller.
+    ///
+    /// ```
+    /// window.add(music.panel(() -> sound.isPlaying() ? sound.beat() : -1));
+    /// ```
+    ///
+    /// Add everything before this. After it, the music doesn't change anymore, so a change is an [IllegalStateException].
+    ///
+    /// @param beat gives the beat of now on paper, or less than 0 if nothing plays. It is asked many times per second
+    /// @throws IllegalArgumentException if the notes don't fit on paper, for example because a staff needs more than two voices
+    public JComponent panel(DoubleSupplier beat) {
+        Objects.requireNonNull(beat, "The paper needs to know the beat of now.");
+        page(WINDOW_WIDTH / SIZE);
+        shown = true;
+        return new Following(beat);
+    }
+
     /// Draws the page.
     ///
     /// @param beat the beat of now, or less than 0 if the music doesn't play
@@ -623,6 +645,63 @@ public final class SheetMusic {
         }
     }
 
+    /// The paper with a scroll bar.
+    private static JScrollPane scroll(Paper paper) {
+        JScrollPane scroll = new JScrollPane(paper, JScrollPane.VERTICAL_SCROLLBAR_ALWAYS,
+                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.setBorder(null);
+        return scroll;
+    }
+
+    private static JPanel buttons() {
+        return new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 6));
+    }
+
+    private static JButton button(String text, ActionListener action) {
+        JButton button = new JButton(text);
+        button.addActionListener(action);
+        return button;
+    }
+
+    private static void addZoom(JPanel buttons, Paper paper) {
+        buttons.add(button("+", _ -> paper.zoom(ZOOM)));
+        buttons.add(button("-", _ -> paper.zoom(1 / ZOOM)));
+    }
+
+    /// The paper in a window of somebody else, who also makes the sound.
+    final class Following extends JPanel {
+
+        private final Paper paper = new Paper();
+        private final transient DoubleSupplier beat;
+        private final transient Timer timer = new Timer(MILLIS_PER_PICTURE, _ -> showNow());
+
+        private Following(DoubleSupplier beat) {
+            super(new BorderLayout());
+            this.beat = beat;
+            JPanel buttons = buttons();
+            addZoom(buttons, paper);
+            add(scroll(paper));
+            add(buttons, BorderLayout.SOUTH);
+        }
+
+        void showNow() {
+            paper.show(beat.getAsDouble());
+        }
+
+        /// It only looks at the beat while it is in a window.
+        @Override
+        public void addNotify() {
+            super.addNotify();
+            timer.start();
+        }
+
+        @Override
+        public void removeNotify() {
+            timer.stop();
+            super.removeNotify();
+        }
+    }
+
     /// The window: the paper, and the buttons below it.
     final class Window {
 
@@ -631,10 +710,7 @@ public final class SheetMusic {
         private Turns.Turn turn;
 
         JComponent inside() {
-            JScrollPane scroll = new JScrollPane(paper, JScrollPane.VERTICAL_SCROLLBAR_ALWAYS,
-                    JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
-            scroll.setBorder(null);
-            JPanel buttons = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 6));
+            JPanel buttons = buttons();
             buttons.add(button("Play again", _ -> play(true)));
             buttons.add(button("Stop", _ -> stop()));
             JComboBox<Instrument> instruments = new JComboBox<>(Instrument.values());
@@ -646,18 +722,11 @@ public final class SheetMusic {
                 }
             });
             buttons.add(instruments);
-            buttons.add(button("+", _ -> paper.zoom(ZOOM)));
-            buttons.add(button("-", _ -> paper.zoom(1 / ZOOM)));
+            addZoom(buttons, paper);
             JPanel inside = new JPanel(new BorderLayout());
-            inside.add(scroll);
+            inside.add(scroll(paper));
             inside.add(buttons, BorderLayout.SOUTH);
             return inside;
-        }
-
-        private static JButton button(String text, java.awt.event.ActionListener action) {
-            JButton button = new JButton(text);
-            button.addActionListener(action);
-            return button;
         }
 
         private void play(boolean now) {

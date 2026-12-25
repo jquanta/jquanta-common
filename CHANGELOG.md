@@ -6,6 +6,10 @@ Every version of JQuanta Common, newest first. The version on top, with "Not rel
 
 Not released yet.
 
+### Added
+
+- `SheetMusic.panel(...)`: the music on paper without sound, for a window of your own. It follows the beat of something else that plays, such as an animation.
+
 ## 0.5.0 (25 December 2026)
 
 Sheet music: write notes, see them on paper the way musicians read them, and hear them.

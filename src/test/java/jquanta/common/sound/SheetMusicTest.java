@@ -1,6 +1,8 @@
 package jquanta.common.sound;
 
 import java.awt.Color;
+import java.awt.Component;
+import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.geom.Rectangle2D;
@@ -541,6 +543,53 @@ public class SheetMusicTest {
         paper.zoom(1.5);
         assertTrue(paper.getPreferredSize().height > height);
         assertTrue(scale(4).new Paper().getPreferredScrollableViewportSize().height < 300, "Short music has a small window");
+    }
+
+    /// The beat comes from somebody else, who also makes the sound.
+    @Test
+    public void testThePaperInAWindowOfYourOwn() {
+        SheetMusic music = scale(4);
+        double[] beat = {-1};
+        SheetMusic.Following panel = (SheetMusic.Following) music.panel(() -> beat[0]);
+        panel.setSize(1100, 300);
+        layOut(panel);
+        assertEquals(0, redNow(panel));
+        beat[0] = 2;
+        assertTrue(redNow(panel) > 20);
+        beat[0] = -1;
+        assertEquals(0, redNow(panel));
+        assertThrows(IllegalStateException.class, () -> music.add(1, "C4"));
+        assertThrows(NullPointerException.class, () -> scale(4).panel(null));
+    }
+
+    @Test
+    public void testAPanelTellsAtOnceThatTheNotesDontFit() {
+        SheetMusic music = new SheetMusic("Three voices", 100);
+        SheetMusic.Staff staff = music.addStaff(Clef.TREBLE);
+        staff.addAt(0, 4, "C4");
+        staff.addAt(1, 3, "E4");
+        staff.addAt(2, 2, "G4");
+        assertThrows(IllegalArgumentException.class, () -> music.panel(() -> 0));
+    }
+
+    /// Without a screen, nobody else gives the parts of a window their places.
+    private static void layOut(Container container) {
+        container.doLayout();
+        for (Component part : container.getComponents()) {
+            if (part instanceof Container inner) {
+                layOut(inner);
+            }
+        }
+    }
+
+    private static int redNow(SheetMusic.Following panel) {
+        panel.showNow();
+        BufferedImage picture = new BufferedImage(panel.getWidth(), panel.getHeight(), BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = picture.createGraphics();
+        panel.printAll(g);
+        g.dispose();
+        return (int) IntStream.of(picture.getRGB(0, 0, picture.getWidth(), picture.getHeight(), null, 0, picture.getWidth()))
+                .filter(pixel -> pixel == new Color(0xC8452F).getRGB()).count();
     }
 
     // The music
