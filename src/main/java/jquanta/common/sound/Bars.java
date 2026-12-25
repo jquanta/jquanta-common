@@ -19,7 +19,9 @@ final class Bars {
     private static final int[] REST_ABOVE = {2, 2, 3, 2, 2, 4, 4};
 
     /// Notes that start and end together.
-    record Sound(int start, int ticks, List<Pitch> pitches, Color color) {
+    ///
+    /// @param held they have a hold sign
+    record Sound(int start, int ticks, List<Pitch> pitches, Color color, boolean held) {
 
         int end() {
             return start + ticks;
@@ -61,6 +63,8 @@ final class Bars {
         boolean shared;
         /// It is a bit to the right, because the other voice needs the place.
         boolean aside;
+        /// It has a hold sign.
+        boolean held;
         /// It has flags of its own, and no beam to its neighbors.
         boolean flag;
         /// How far a rest is above the middle of the staff, in steps.
@@ -180,7 +184,7 @@ final class Bars {
             chords.merge(List.of(sound.start, sound.ticks), sound, (one, other) -> {
                 List<Pitch> both = new ArrayList<>(one.pitches);
                 both.addAll(other.pitches);
-                return new Sound(one.start, one.ticks, both, one.color);
+                return new Sound(one.start, one.ticks, both, one.color, one.held || other.held);
             });
         }
         List<Sound> sorted = new ArrayList<>(chords.values());
@@ -238,6 +242,8 @@ final class Bars {
                     start += value.ticks();
                 }
             }
+            // Everybody waits at the end of the note, so only its last part has the sign
+            before.held = sound.held;
         }
         return written;
     }
@@ -436,7 +442,7 @@ final class Bars {
     /// A sign is needed when a note is not what the key and the bar so far say. It counts until the end of the bar.
     ///
     /// After the bar line, a note is normal again, but people easily forget that. So if the same note was different in the bar
-    /// before, it gets a sign as a reminder, once.
+    /// before, it gets a sign as a reminder, once. The same if it is different in another octave of this bar.
     ///
     /// @param before how each white key was played last in the bar before this one, on the same staff
     /// @return how each white key was played last in this bar
@@ -449,13 +455,15 @@ final class Bars {
             for (Head head : item.heads) {
                 int white = head.pitch.whiteKey();
                 int mine = head.pitch.accidental();
+                boolean octave = last.entrySet().stream().anyMatch(other -> other.getValue() != mine
+                        && Math.floorMod(other.getKey() - white, 7) == 0 && other.getKey() != white);
                 last.put(white, mine);
                 if (item.tiedFrom != null) {
                     continue;
                 }
                 Integer sign = signs.get(white);
                 boolean different = mine != (sign != null ? sign : key.accidentalOf(head.pitch.letter()));
-                boolean reminder = sign == null && mine != before.getOrDefault(white, mine);
+                boolean reminder = sign == null && (octave || mine != before.getOrDefault(white, mine));
                 if (different || reminder) {
                     head.accidental = mine;
                     signs.put(white, mine);

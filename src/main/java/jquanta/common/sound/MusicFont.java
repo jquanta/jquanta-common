@@ -32,6 +32,10 @@ final class MusicFont {
     static final int DOUBLE_FLAT = 0xE264;
     static final int WHOLE_REST = 0xE4E3;
     static final int TRIPLET_3 = 0xE883;
+    static final int HOLD_ABOVE = 0xE4C0;
+    static final int HOLD_BELOW = 0xE4C1;
+    /// A quarter note in the text above the music.
+    static final int TEMPO_NOTE = 0xECA5;
 
     /// Large, so that the outlines are exact. After that, they become smaller.
     private static final float SIZE = 400;
