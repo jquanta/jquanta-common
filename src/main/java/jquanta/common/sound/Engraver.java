@@ -491,6 +491,8 @@ final class Engraver {
             if (item.wholeBarRest) {
                 double x = (from + to - MusicFont.width(MusicFont.WHOLE_REST)) / 2;
                 marks.add(sign(MusicFont.shape(MusicFont.WHOLE_REST, x, 1)));
+                // A hold sign comes above it
+                item.x = x;
             } else if (item.isRest()) {
                 drawRest(marks, item);
             } else {
@@ -528,7 +530,8 @@ final class Engraver {
                 }
             }
             double y = above ? edge - BEFORE_HOLD - sign.getMaxY() : edge + BEFORE_HOLD - sign.getMinY();
-            marks.add(note(MusicFont.shape(above ? MusicFont.HOLD_ABOVE : MusicFont.HOLD_BELOW, x, y), item));
+            Shape shape = MusicFont.shape(above ? MusicFont.HOLD_ABOVE : MusicFont.HOLD_BELOW, x, y);
+            marks.add(item.isRest() ? sign(shape) : note(shape, item));
         }
     }
 

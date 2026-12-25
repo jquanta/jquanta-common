@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.stream.DoubleStream;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import javax.swing.JButton;
@@ -193,10 +194,10 @@ public final class SheetMusic {
         only().addRest(beats);
     }
 
-    /// Puts a hold sign above the notes that you added last: a bow with a dot below it. Musicians call it a fermata. This is for
-    /// music with one staff. See [Staff#hold()].
+    /// Puts a hold sign above the notes or the rest that you added last: a bow with a dot below it. Musicians call it a fermata.
+    /// This is for music with one staff. See [Staff#hold()].
     ///
-    /// @throws IllegalStateException if there are no notes yet
+    /// @throws IllegalStateException if there is nothing yet
     public void hold() {
         only().hold();
     }
@@ -248,6 +249,10 @@ public final class SheetMusic {
         /// Null if the notes decide.
         private final Clef clef;
         private final List<Added> notes = new ArrayList<>();
+        /// Rests with a hold sign. All other rests come by themselves, where there are no notes.
+        private final List<Added> heldRests = new ArrayList<>();
+        /// The rest that was added last, or null if there are notes after it.
+        private Added rest;
         private final List<Colored> colors = new ArrayList<>();
         private double end;
 
@@ -310,17 +315,22 @@ public final class SheetMusic {
             }
             NoteValue.ticksOf(start);
             notes.add(new Added(start, beats, names, false));
+            rest = null;
             end = Math.max(end, start + beats);
         }
 
-        /// Puts a hold sign above the notes that you added last: a bow with a dot below it. Musicians call it a fermata, and
-        /// hold such a note for as long as they like. Here, it sounds twice as long, and all staves wait for it.
+        /// Puts a hold sign above the notes or the rest that you added last: a bow with a dot below it. Musicians call it a
+        /// fermata, and wait there for as long as they like. Here, it lasts twice as long, and all staves wait for it.
         ///
-        /// @throws IllegalStateException if there are no notes on this staff yet
+        /// @throws IllegalStateException if there is nothing on this staff yet
         public void hold() {
             notShownYet();
+            if (rest != null) {
+                heldRests.add(rest);
+                return;
+            }
             if (notes.isEmpty()) {
-                throw new IllegalStateException("There are no notes to hold yet. Add them first.");
+                throw new IllegalStateException("There is nothing to hold yet. Add notes or a rest first.");
             }
             Added last = notes.removeLast();
             notes.add(new Added(last.start, last.beats, last.names, true));
@@ -333,6 +343,8 @@ public final class SheetMusic {
         public void addRest(double beats) {
             notShownYet();
             checkBeats(beats);
+            NoteValue.ticksOf(end);
+            rest = new Added(end, beats, List.of(), true);
             end += beats;
         }
 
@@ -370,7 +382,7 @@ public final class SheetMusic {
         }
 
         private List<Bars.Sound> sounds() {
-            return notes.stream().map(added -> new Bars.Sound(NoteValue.ticksOf(added.start), NoteValue.ticksOf(added.beats),
+            return Stream.concat(notes.stream(), heldRests.stream()).map(added -> new Bars.Sound(NoteValue.ticksOf(added.start), NoteValue.ticksOf(added.beats),
                     added.names.stream().map(name -> name.pitch != null ? name.pitch : key.spell(name.midi)).toList(),
                     color(added.start), added.held)).toList();
         }
@@ -390,7 +402,7 @@ public final class SheetMusic {
     /// sound.
     private TreeMap<Double, Double> waits() {
         TreeMap<Double, Double> waits = new TreeMap<>();
-        staves.stream().flatMap(staff -> staff.notes.stream()).filter(Added::held)
+        staves.stream().flatMap(staff -> Stream.concat(staff.notes.stream(), staff.heldRests.stream())).filter(Added::held)
                 .forEach(added -> waits.merge(rounded(added.end()), added.beats, Math::max));
         return waits;
     }
@@ -405,18 +417,27 @@ public final class SheetMusic {
         return beat + waits.headMap(rounded(beat), true).values().stream().mapToDouble(Double::doubleValue).sum();
     }
 
-    /// Which beat on paper sounds now. While everybody waits, that is the very end of the notes that they hold.
+    /// The last moment before this beat at which something starts or stops.
+    private double lastChange(double end) {
+        return staves.stream().flatMap(staff -> Stream.concat(staff.notes.stream(), staff.heldRests.stream()))
+                .flatMapToDouble(added -> DoubleStream.of(rounded(added.start), rounded(added.end())))
+                .filter(beat -> beat < end).max().orElse(0);
+    }
+
+    /// Which beat on paper sounds now. At a hold sign, the beats on paper go slower. So the strip in the window stays with the
+    /// notes that everybody holds, and it is at the next note when that one sounds.
     ///
     /// @param beat a beat of [#sound(Instrument)], or less than 0 if nothing plays
     double toPaper(double beat) {
         double waited = 0;
         for (Map.Entry<Double, Double> wait : waits().entrySet()) {
             double end = wait.getKey();
-            if (beat - waited < end) {
+            double slow = lastChange(end);
+            if (beat - waited < slow) {
                 break;
             }
             if (beat - waited < end + wait.getValue()) {
-                return end - 1e-6;
+                return slow + (beat - waited - slow) * (end - slow) / (end - slow + wait.getValue());
             }
             waited += wait.getValue();
         }

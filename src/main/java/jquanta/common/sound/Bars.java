@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 
 /// Turns notes with a start and a length into what is written down: bars, voices, rests, ties, beams and accidentals. It
 /// doesn't know yet where everything is on the paper. That is the work of the [Engraver].
@@ -18,7 +19,7 @@ final class Bars {
     private static final int[] REST_BELOW = {-1, 0, 3, 2, 4, 4, 6};
     private static final int[] REST_ABOVE = {2, 2, 3, 2, 2, 4, 4};
 
-    /// Notes that start and end together.
+    /// Notes that start and end together. Without notes, it is a rest with a hold sign. All other rests come by themselves.
     ///
     /// @param held they have a hold sign
     record Sound(int start, int ticks, List<Pitch> pitches, Color color, boolean held) {
@@ -138,7 +139,8 @@ final class Bars {
         Bars writer = new Bars(meter, key, upbeat);
         List<Bar> bars = writer.emptyBars(end);
         for (int staff = 0; staff < sounds.size(); staff++) {
-            List<List<Sound>> voices = voices(sounds.get(staff), staff);
+            List<Sound> heldRests = sounds.get(staff).stream().filter(sound -> sound.pitches.isEmpty()).toList();
+            List<List<Sound>> voices = voices(sounds.get(staff).stream().filter(sound -> !sound.pitches.isEmpty()).toList(), staff);
             List<Map<Integer, List<Item>>> written = new ArrayList<>();
             for (List<Sound> voice : voices) {
                 written.add(writer.write(voice, bars, clefs.get(staff)));
@@ -152,7 +154,7 @@ final class Bars {
                         here.add(voice.get(i));
                     }
                 }
-                List<Voice> filled = writer.fill(bar, here);
+                List<Voice> filled = writer.fill(bar, here, heldRests);
                 before = writer.addAccidentals(filled, before);
                 filled.forEach(voice -> voice.items.forEach(Bars::placeHeads));
                 bar.staves.add(filled);
@@ -254,17 +256,20 @@ final class Bars {
     }
 
     /// Adds the rests, the beams and the stems to the voices of one staff in one bar.
-    private List<Voice> fill(Bar bar, List<List<Item>> parts) {
+    private List<Voice> fill(Bar bar, List<List<Item>> parts, List<Sound> heldRests) {
         List<Voice> voices = new ArrayList<>();
-        if (parts.isEmpty() && bar.end - bar.start < meter.bar()) {
-            // An upbeat isn't a whole bar, so it gets normal rests
+        boolean cut = heldRests.stream().anyMatch(rest -> isInside(rest.start, bar.start, bar.end)
+                || isInside(rest.end(), bar.start, bar.end));
+        if (parts.isEmpty() && (cut || bar.end - bar.start < meter.bar())) {
+            // An upbeat isn't a whole bar, so it gets normal rests. So does a bar in which players wait halfway
             Voice silent = new Voice();
-            addRests(silent, bar, bar.start, bar.end);
+            addRests(silent, bar, bar.start, bar.end, heldRests);
             return List.of(silent);
         }
         if (parts.isEmpty()) {
             Item rest = new Item(bar.start, bar.end - bar.start, new NoteValue(0, false, false), null);
             rest.wholeBarRest = true;
+            rest.held = isHeld(rest, heldRests);
             Voice silent = new Voice();
             silent.items.add(rest);
             return List.of(silent);
@@ -277,11 +282,11 @@ final class Bars {
             boolean upper = part == highFirst.getFirst();
             int now = bar.start;
             for (Item item : part) {
-                addRests(voice, bar, now, item.start);
+                addRests(voice, bar, now, item.start, heldRests);
                 voice.items.add(item);
                 now = item.end();
             }
-            addRests(voice, bar, now, bar.end);
+            addRests(voice, bar, now, bar.end, heldRests);
             voice.items.forEach(item -> item.shared = shared);
             group(voice, bar);
             chooseStems(voice, shared, upper);
@@ -301,12 +306,29 @@ final class Bars {
         return items.stream().flatMap(item -> item.heads.stream()).mapToInt(head -> head.step).average().orElse(0);
     }
 
-    private void addRests(Voice voice, Bar bar, int from, int to) {
+    private void addRests(Voice voice, Bar bar, int from, int to, List<Sound> heldRests) {
+        // A rest with a hold sign is written on its own, and not as a part of a longer rest
+        TreeSet<Integer> cuts = new TreeSet<>(List.of(to));
+        heldRests.stream().flatMap(rest -> Stream.of(rest.start, rest.end())).filter(tick -> isInside(tick, from, to))
+                .forEach(cuts::add);
         int now = from;
-        for (NoteValue value : NoteValue.ofRest(place(bar, from), place(bar, to), meter)) {
-            voice.items.add(new Item(now, value.ticks(), value, null));
-            now += value.ticks();
+        for (int cut : cuts) {
+            for (NoteValue value : NoteValue.ofRest(place(bar, now), place(bar, cut), meter)) {
+                Item rest = new Item(now, value.ticks(), value, null);
+                rest.held = isHeld(rest, heldRests);
+                voice.items.add(rest);
+                now += value.ticks();
+            }
         }
+    }
+
+    private static boolean isInside(int tick, int from, int to) {
+        return tick > from && tick < to;
+    }
+
+    /// Everybody waits at the end of a rest, just like with notes.
+    private static boolean isHeld(Item rest, List<Sound> heldRests) {
+        return heldRests.stream().anyMatch(held -> held.end() == rest.end());
     }
 
     /// Finds the notes that share a beam, and the triplets.
