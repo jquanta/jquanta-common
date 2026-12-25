@@ -82,6 +82,8 @@ Every note is a number, like the keys of a piano from left to right: 60 is the C
 
 `play()` waits until the music is done. `start()` doesn't, and then `beat()` tells where the music is, so an animation can move with it. With `-Djquanta.sound=off`, everything is silent and `play()` doesn't wait: good for tests.
 
+`setLoudness(Loudness.VERY_SOFT)` makes all notes that you add after it very soft. There are six steps, from `VERY_SOFT` to `VERY_LOUD`. For smaller steps, give a number from 1 to 127.
+
 `SoundExample`, between the tests, plays four chords.
 
 ### Sheet music
@@ -105,11 +107,18 @@ You write a note as its letter and its octave: "C4" is the C in the middle of th
 
 `hold()` puts a hold sign, a fermata, above the notes or the rest that you added last. They last twice as long, and all staves wait for them. For a viola, there is `Clef.ALTO`. Do you show only a part of a piece? Then `noEndLine()` leaves out the thick line at the end.
 
+Loud and soft are easy too. The letters and the long signs that open or close come below the staff, and you hear the difference:
+
+```java
+right.setLoudness(Loudness.SOFT);          // from the next note on
+right.changeLoudness(4, Loudness.LOUD);    // louder and louder, during the next 4 beats
+```
+
 Do you have an animation that plays the same music already? Then `music.panel(...)` gives you the paper without sound, to put in a window of your own. You tell it the beat of now, for example with the `beat()` of a `SimpleSound`, and the red notes follow.
 
 Do you draw a picture about keys? `SheetMusic.drawKey(...)` draws a short staff in it, with the sharps or flats of one key.
 
-It doesn't do everything yet: there are no slurs, no signs for loud and soft, no repeats, no changes of key or time halfway, and no more than two voices on one staff. `SheetMusicExample`, between the tests, plays the start of the Ode to Joy.
+It doesn't do everything yet: there are no slurs, no repeats, no changes of key or time halfway, and no more than two voices on one staff. `SheetMusicExample`, between the tests, plays the start of the Ode to Joy.
 
 All of this is in the package `jquanta.common.sound`.
 

@@ -32,6 +32,12 @@ final class MusicFont {
     static final int DOUBLE_FLAT = 0xE264;
     static final int WHOLE_REST = 0xE4E3;
     static final int TRIPLET_3 = 0xE883;
+    static final int SOFT = 0xE520;
+    static final int LOUD = 0xE522;
+    static final int VERY_SOFT = 0xE52B;
+    static final int MEDIUM_SOFT = 0xE52C;
+    static final int MEDIUM_LOUD = 0xE52D;
+    static final int VERY_LOUD = 0xE52F;
     static final int HOLD_ABOVE = 0xE4C0;
     static final int HOLD_BELOW = 0xE4C1;
     /// A quarter note in the text above the music.

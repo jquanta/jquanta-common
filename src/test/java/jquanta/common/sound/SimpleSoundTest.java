@@ -83,6 +83,28 @@ public class SimpleSoundTest {
     }
 
     @Test
+    public void testLoudAndSoft() throws Exception {
+        SimpleSound sound = new SimpleSound(Instrument.PIANO, 120);
+        sound.add(1, 60);
+        sound.setLoudness(Loudness.VERY_SOFT);
+        sound.add(1, 60, 64);
+        sound.setLoudness(127);
+        sound.addAt(0, 1, 72);
+        List<Integer> loudness = new ArrayList<>();
+        var track = sound.sequence().getTracks()[0];
+        for (int i = 0; i < track.size(); i++) {
+            if (track.get(i).getMessage() instanceof ShortMessage message && message.getCommand() == ShortMessage.NOTE_ON) {
+                loudness.add(message.getData2());
+            }
+        }
+        assertEquals(List.of(80, 127, 33, 33), loudness);
+        for (int wrong : new int[] {-1, 0, 128}) {
+            assertThrows(IllegalArgumentException.class, () -> sound.setLoudness(wrong));
+        }
+        assertThrows(IllegalArgumentException.class, () -> sound.setLoudness(null));
+    }
+
+    @Test
     public void testAMelodyAboveAChord() {
         SimpleSound sound = new SimpleSound(Instrument.GUITAR, 100);
         sound.add(4, 60, 64, 67);
