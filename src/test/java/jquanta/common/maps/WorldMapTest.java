@@ -7,6 +7,7 @@ import org.junit.jupiter.api.function.Executable;
 
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Container;
 import java.awt.image.BufferedImage;
 import java.util.Arrays;
 import java.util.List;
@@ -165,6 +166,47 @@ public class WorldMapTest {
         BufferedImage image = map.createImage(832, 432, "Equirectangular");
         Color yes = new Color(image.getRGB(416 + 6, 216 + 6));
         assertTrue(yes.getGreen() > yes.getRed() + 100, yes.toString());
+    }
+
+    /** Also in a small window, every button and every line of the legend is there, and the map gets the rest. */
+    @Test
+    public void testEverythingFitsInASmallWindow() {
+        WorldMap map = new WorldMap("");
+        map.addProjection("From Amsterdam", new MapProjection.AzimuthalEquidistant(new GeoPlace(52.31, 4.76)));
+        for (String name : List.of("The shortest way", "With one compass course", "Equally large on the real Earth", "Amsterdam")) {
+            map.addPlace(name, new GeoPlace(0, 0));
+        }
+        map.addSource("Made with Natural Earth", "https://www.naturalearthdata.com");
+        map.addSource("Also with the data of somebody with a long name", "https://jquanta.dev");
+        WorldPanel panel = map.panel();
+        for (int width : new int[] {1000, 440, 300, 1000}) {
+            panel.setSize(width, 500);
+            layOut(panel);
+            for (Component row : panel.getComponents()) {
+                assertTrue(panel.getBounds().contains(row.getBounds()), width + ": " + row.getBounds());
+                for (Component part : ((Container) row).getComponents()) {
+                    assertTrue(part.getX() >= 0 && part.getX() + part.getWidth() <= row.getWidth()
+                            && part.getY() >= 0 && part.getY() + part.getHeight() <= row.getHeight(), width + ": " + part);
+                    assertTrue(part.getWidth() >= part.getPreferredSize().width, width + ": " + part);
+                }
+            }
+            assertTrue(panel.map.getHeight() > 200, width + ": the map is " + panel.map.getHeight() + " high");
+            assertEquals(panel.buttons.getHeight(), panel.map.getY());
+            assertEquals(panel.map.getY() + panel.map.getHeight(), panel.legend.getY());
+        }
+        int oneLine = panel.buttons.getHeight();
+        panel.setSize(300, 500);
+        layOut(panel);
+        assertTrue(panel.buttons.getHeight() > oneLine, "the buttons need more lines");
+    }
+
+    private static void layOut(Container container) {
+        container.doLayout();
+        for (Component part : container.getComponents()) {
+            if (part instanceof Container inside) {
+                layOut(inside);
+            }
+        }
     }
 
     private static double ratio(WorldPanel panel) {
