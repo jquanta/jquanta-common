@@ -6,14 +6,13 @@ import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
+import java.util.List;
+import java.util.function.Supplier;
 import java.util.stream.IntStream;
 
 /// Draws a [GeoGrid] on a map of Mercator, as one picture. For every pixel, it looks which cell is there. So the time doesn't
 /// depend on the number of cells, and the cells are sharp at every zoom level.
-///
-/// @param grid  the cells
-/// @param scale the color of every number
-record GridPainter(GeoGrid grid, ColorScale scale) {
+final class GridPainter {
 
     /// How many pixels there are between two places that are calculated exactly. In between, a straight line is good enough.
     private static final int STEP = 16;
@@ -21,6 +20,41 @@ record GridPainter(GeoGrid grid, ColorScale scale) {
     private static final int MOST_CELLS = 4;
     /// You can still read the map behind it.
     static final int ALPHA = 185;
+
+    private final Supplier<GeoGrid> cells;
+    private final ColorScale scale;
+    private GeoGrid grid;
+
+    /// @param cells gives the cells, now and after every change of a slider
+    /// @param scale the color of every number
+    GridPainter(Supplier<GeoGrid> cells, ColorScale scale) {
+        this.cells = cells;
+        this.scale = scale;
+        refresh();
+    }
+
+    ColorScale scale() {
+        return scale;
+    }
+
+    /// The cells as they are now.
+    GeoGrid grid() {
+        return grid;
+    }
+
+    /// Asks for the cells again.
+    void refresh() {
+        GeoGrid next = cells.get();
+        if (grid != null && !(corners(next).equals(corners(grid)) && next.rows() == grid.rows()
+                && next.columns() == grid.columns())) {
+            throw new IllegalArgumentException("A slider can change the numbers of a grid, but not its place or its size.");
+        }
+        grid = next;
+    }
+
+    private static List<GeoPlace> corners(GeoGrid grid) {
+        return List.of(grid.frame().place(0, 0), grid.frame().place(grid.columns(), grid.rows()));
+    }
 
     /// The line around the grid, in the coordinates of Mercator. A side can be curved, because the Dutch grid is not exactly
     /// north.

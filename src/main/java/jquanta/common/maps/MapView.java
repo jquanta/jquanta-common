@@ -50,12 +50,17 @@ class MapView extends JXMapViewer {
         static Layer area(String name, GeoPolygon area, Color color, ProjectedShapes shapes) {
             return new Layer(name, shapes.border(area), color, Kind.AREA, shapes.area(area), null);
         }
+
+        /// One of many areas next to each other.
+        static Layer region(String name, GeoPolygon area, Color color, ProjectedShapes shapes) {
+            return new Layer(name, shapes.border(area), color, Kind.REGION, shapes.area(area), null);
+        }
     }
 
-    /// A line is drawn, a zone is filled, an area is filled and has a line around it, a grid has a color for every cell, and a
-    /// place is a dot with its name next to it. Something that moves is drawn by
-    /// the [Overlay]: its layer only gives it a place in the legend, and the room that it needs when the map starts.
-    enum Kind { LINE, ZONE, AREA, GRID, PLACE, MOVING }
+    /// A line is drawn, a zone is filled, an area is filled and has a line around it, a region has a stronger color and a
+    /// thin line, a grid has a color for every cell, and a place is a dot with its name next to it. Something that moves is
+    /// drawn by the [Overlay]: its layer only gives it a place in the legend, and the room that it needs when the map starts.
+    enum Kind { LINE, ZONE, AREA, REGION, GRID, PLACE, MOVING }
 
     /// Draws what moves, on top of the layers. [MapAnimation] sets it.
     interface Overlay {
@@ -288,6 +293,10 @@ class MapView extends JXMapViewer {
             g.setColor(withAlpha(layer.color(), 90));
             g.fill(toScreen.createTransformedShape(layer.fill()));
         }
+        if (layer.kind() == Kind.REGION) {
+            g.setColor(withAlpha(layer.color(), 200));
+            g.fill(toScreen.createTransformedShape(layer.fill()));
+        }
         forEachWorld(toScreen, repeats, shifted -> drawInOneWorld(g, layer, shifted, window));
     }
 
@@ -306,6 +315,11 @@ class MapView extends JXMapViewer {
             case AREA -> {
                 g.setColor(layer.color());
                 g.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.draw(shape);
+            }
+            case REGION -> {
+                g.setColor(layer.color().darker());
+                g.setStroke(new BasicStroke(0.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 g.draw(shape);
             }
             case LINE -> {

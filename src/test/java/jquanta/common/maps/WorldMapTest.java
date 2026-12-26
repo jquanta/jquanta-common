@@ -5,12 +5,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledIf;
 import org.junit.jupiter.api.function.Executable;
 
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.image.BufferedImage;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JFrame;
+import javax.swing.JLabel;
 import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
 
@@ -107,6 +109,64 @@ public class WorldMapTest {
         assertFalse(buttons.getFirst().isSelected());
     }
 
+    @Test
+    public void testStartWithAnotherProjection() {
+        WorldMap map = new WorldMap("");
+        map.startWith("Equirectangular");
+        WorldPanel panel = map.panel();
+        panel.map.setSize(800, 600);
+        assertEquals(2, ratio(panel), 1e-9);
+        assertTrue(((JToggleButton) panel.buttons.getComponent(2)).isSelected());
+        String message = assertThrows(IllegalArgumentException.class, () -> map.startWith("Peters")).getMessage();
+        assertEquals("There is no button with the name \"Peters\". There are: Mercator, Equal area, Equirectangular", message);
+    }
+
+    /** The box of Iceland fills the window, on every map, also when it is not in the middle of the Earth. */
+    @Test
+    public void testTheViewIsAsLargeAsPossible() {
+        GeoBounds iceland = new GeoBounds(63, -25, 67, -13);
+        WorldMap map = new WorldMap("");
+        map.addProjection("Round", new MapProjection.AzimuthalEqualArea(new GeoPlace(65, -19)));
+        map.addArea("Ice", GeoPolygon.of(new GeoPlace(63, -25), new GeoPlace(67, -25), new GeoPlace(67, -13), new GeoPlace(63, -13)), Color.BLUE);
+        map.setView(iceland);
+        for (String projection : List.of("Mercator", "Equal area", "Equirectangular", "Round")) {
+            BufferedImage image = map.createImage(600, 600, projection);
+            int left = 600;
+            int right = 0;
+            int top = 600;
+            int bottom = 0;
+            for (int x = 0; x < 600; x++) {
+                for (int y = 0; y < 600; y++) {
+                    if (new Color(image.getRGB(x, y)).getRed() < 100) {
+                        left = Math.min(left, x);
+                        right = Math.max(right, x);
+                        top = Math.min(top, y);
+                        bottom = Math.max(bottom, y);
+                    }
+                }
+            }
+            assertEquals(16, Math.min(left, top), 2, projection);
+            assertEquals(584, Math.max(right, bottom), 2, projection);
+            assertEquals(300, (left + right) / 2.0, 2, projection);
+            assertEquals(300, (top + bottom) / 2.0, 2, projection);
+        }
+    }
+
+    @Test
+    public void testManyAreasWithOneLineInTheLegend() {
+        WorldMap map = new WorldMap("");
+        for (int i = 0; i < 5; i++) {
+            map.addArea(i < 3 ? "Yes" : "No", GeoPolygon.circle(new GeoPlace(0, 30 * i), RADIUS), i < 3 ? Color.GREEN : Color.ORANGE);
+        }
+        List<MapView.Layer> layers = map.panel().map.layers;
+        assertEquals(5, layers.size());
+        assertEquals(List.of("No", "Yes"), Arrays.stream(MapPanel.legend(layers).getComponents())
+                .map(part -> ((JLabel) part).getText()).toList());
+        BufferedImage image = map.createImage(832, 432, "Equirectangular");
+        Color yes = new Color(image.getRGB(416 + 6, 216 + 6));
+        assertTrue(yes.getGreen() > yes.getRed() + 100, yes.toString());
+    }
+
     private static double ratio(WorldPanel panel) {
         return panel.map.toScreen().getScaleX() / panel.map.toScreen().getScaleY();
     }
@@ -138,6 +198,8 @@ public class WorldMapTest {
         GeoPlace place = new GeoPlace(0, 0);
         for (Executable change : List.<Executable>of(() -> map.addPlace("", place), () -> map.addInfo("", ""),
                 () -> map.addArea("", GeoPolygon.circle(place, RADIUS)), () -> map.setLand(GeoPolygon.circle(place, RADIUS)),
+                () -> map.addArea("", GeoPolygon.circle(place, RADIUS), Color.RED), () -> map.startWith("Mercator"),
+                () -> map.setView(new GeoBounds(0, 0, 1, 1)),
                 () -> map.addSource("a", "https://a"), () -> map.addProjection("", new MapProjection.Mercator()),
                 () -> map.addCorridor("", GeoCorridor.of(place, new GeoPlace(1, 1))))) {
             assertThrows(IllegalStateException.class, change);

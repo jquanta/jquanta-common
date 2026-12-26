@@ -15,7 +15,8 @@ public class MapProjectionTest {
     private static final GeoPlace AMSTERDAM = new GeoPlace(52.37, 4.89);
 
     private static final List<MapProjection> ALL = List.of(new MapProjection.Mercator(), new EqualArea(), new Equirectangular(),
-            new AzimuthalEquidistant(AMSTERDAM), new AzimuthalEquidistant(new GeoPlace(90, 0)));
+            new AzimuthalEquidistant(AMSTERDAM), new AzimuthalEquidistant(new GeoPlace(90, 0)),
+            new AzimuthalEqualArea(AMSTERDAM), new AzimuthalEqualArea(new GeoPlace(90, 0)));
 
     /** The numbers come from PROJ, a program that most makers of maps use, for a ball with radius 1. */
     @Test
@@ -112,6 +113,23 @@ public class MapProjectionTest {
         // The corners of the square around the round map are not on the Earth
         assertFalse(map.contains(new Point(3, 3)));
         assertThrows(IllegalArgumentException.class, () -> map.toPlace(new Point(3, 3)));
+    }
+
+    /** The numbers come from the formula in "Map Projections" of John Snyder, page 185. It works in another way. */
+    @Test
+    public void testEqualAreaFromOnePlace() {
+        AzimuthalEqualArea map = new AzimuthalEqualArea(AMSTERDAM);
+        assertPoint(0, 0, map.toMap(AMSTERDAM));
+        assertPoint(0.002466454, -0.004883000, map.toMap(UTRECHT));
+        assertPoint(1.761555585, 0.789732498, map.toMap(SYDNEY));
+        assertPoint(-0.378168508, 0.372082987, map.toMap(NUUK));
+        // The North Pole is the middle, so the equator is a circle with half of the area of the whole map
+        Point equator = new AzimuthalEqualArea(new GeoPlace(90, 0)).toMap(new GeoPlace(0, 30));
+        assertEquals(Math.sqrt(2), Math.hypot(equator.x(), equator.y()), 1e-9);
+        GeoPlace opposite = new GeoPlace(-52.37, 4.89 - 180);
+        assertEquals(new Stretch(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, 1), map.stretch(opposite));
+        assertEquals(0, map.toPlace(new Point(0, 2)).distanceTo(opposite).si(), 0.2);
+        assertThrows(IllegalArgumentException.class, () -> map.toPlace(new Point(1.9, 1.9)));
     }
 
     @Test

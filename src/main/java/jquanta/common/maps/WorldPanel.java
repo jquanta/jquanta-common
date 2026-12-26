@@ -3,6 +3,7 @@ package jquanta.common.maps;
 import java.awt.*;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Path2D;
+import java.awt.geom.Rectangle2D;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -22,27 +23,29 @@ class WorldPanel extends JPanel {
     final View map = new View();
     final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.CENTER, 6, 8));
     private final Map<String, MapProjection> projections;
+    private final GeoBounds view;
     private final GeoPolygon land;
     private final List<Function<ProjectedShapes, MapView.Layer>> items;
 
-    WorldPanel(Map<String, MapProjection> projections, GeoPolygon land,
+    /// @param start the projection that you see first
+    /// @param view  the part of the Earth that you see, or null for all of it
+    WorldPanel(Map<String, MapProjection> projections, String start, GeoBounds view, GeoPolygon land,
             List<Function<ProjectedShapes, MapView.Layer>> items, List<MapSource.Link> sources) {
         super(new BorderLayout());
         this.projections = projections;
+        this.view = view;
         this.land = land;
         this.items = items;
         setBackground(Color.WHITE);
         buttons.setOpaque(false);
         ButtonGroup group = new ButtonGroup();
         for (String name : projections.keySet()) {
-            JToggleButton button = new JToggleButton(name);
+            JToggleButton button = new JToggleButton(name, name.equals(start));
             button.addActionListener(_ -> choose(name));
             group.add(button);
             buttons.add(button);
         }
-        String first = projections.keySet().iterator().next();
-        choose(first);
-        ((JToggleButton) buttons.getComponent(0)).setSelected(true);
+        choose(start);
         map.setPreferredSize(new Dimension(1000, 700));
 
         JPanel legend = MapPanel.legend(map.layers);
@@ -71,7 +74,7 @@ class WorldPanel extends JPanel {
     class View extends JComponent {
 
         private ProjectedShapes shapes;
-        private List<MapView.Layer> layers = List.of();
+        List<MapView.Layer> layers = List.of();
         private Path2D ground;
         private Path2D coast;
         private Path2D degrees;
@@ -94,11 +97,15 @@ class WorldPanel extends JPanel {
             repaint();
         }
 
-        /// From the whole map as 1 by 1 to pixels: as large as possible, in the middle.
+        /// From the whole map as 1 by 1 to pixels: what you want to see as large as possible, in the middle.
         AffineTransform toScreen() {
-            double width = Math.max(1, Math.min(getWidth() - 2 * BORDER, (getHeight() - 2 * BORDER) * shapes.ratio()));
+            Rectangle2D part = view == null ? new Rectangle2D.Double(0, 0, 1, 1) : shapes.view(view);
+            // How wide the whole map is, if this part fits
+            double width = Math.max(1, Math.min((getWidth() - 2 * BORDER) / Math.max(part.getWidth(), 1e-6),
+                    (getHeight() - 2 * BORDER) * shapes.ratio() / Math.max(part.getHeight(), 1e-6)));
             double height = width / shapes.ratio();
-            return new AffineTransform(width, 0, 0, height, (getWidth() - width) / 2, (getHeight() - height) / 2);
+            return new AffineTransform(width, 0, 0, height, getWidth() / 2.0 - part.getCenterX() * width,
+                    getHeight() / 2.0 - part.getCenterY() * height);
         }
 
         @Override

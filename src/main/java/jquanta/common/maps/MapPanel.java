@@ -9,7 +9,9 @@ import java.awt.event.MouseEvent;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import javax.swing.*;
 
@@ -206,7 +208,12 @@ class MapPanel extends JPanel {
         JPanel legend = new Paper(null);
         legend.setLayout(new BoxLayout(legend, BoxLayout.Y_AXIS));
         legend.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 12));
+        Set<List<Object>> known = new HashSet<>();
         for (MapView.Layer layer : layers.reversed()) {
+            // Many areas can have the same name and the same color
+            if (layer.kind() == MapView.Kind.REGION && !known.add(List.of(layer.name(), layer.color()))) {
+                continue;
+            }
             JLabel name = new JLabel(layer.name(), new Swatch(layer), SwingConstants.LEADING);
             name.setBorder(BorderFactory.createEmptyBorder(2, 0, 2, 0));
             if (layer.kind() == MapView.Kind.GRID) {
@@ -277,6 +284,10 @@ class MapPanel extends JPanel {
                     graphics.fillRect(x, y, getIconWidth(), getIconHeight());
                     graphics.setColor(layer.color());
                     graphics.drawRect(x, y, getIconWidth() - 1, getIconHeight() - 1);
+                }
+                case REGION -> {
+                    graphics.setColor(MapView.withAlpha(layer.color(), 200));
+                    graphics.fillRect(x, y, getIconWidth(), getIconHeight());
                 }
                 case GRID -> {
                     // It has a scale instead
