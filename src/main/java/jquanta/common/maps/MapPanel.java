@@ -147,6 +147,8 @@ class MapPanel extends JPanel {
         JButton button = new JButton(text);
         button.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 16));
         button.setPreferredSize(new Dimension(44, 34));
+        // With the usual space left and right of the text, a small button only shows three dots
+        button.setMargin(new Insets(0, 0, 0, 0));
         button.setFocusable(false);
         button.setToolTipText(help);
         button.addActionListener(_ -> action.run());
