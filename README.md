@@ -61,7 +61,7 @@ map.show();
 They are in the package `jquanta.common.maps`, since version 0.2.0. `WorldMap`, and everything from `GreatCircle` to the end of the table, is new in version 0.6.0. `MapExample`, between the tests, is the program above. Run it from your editor, or with:
 
 ```
-mvn test-compile exec:java -Dexec.classpathScope=test \
+./mvnw test-compile exec:java -Dexec.classpathScope=test \
     -Dexec.mainClass=jquanta.common.maps.MapExample
 ```
 
@@ -157,8 +157,8 @@ To use them in your own program, add this to the `pom.xml` of your project:
 As long as the version begins with 0, a next version can still change how you use these classes.
 
 - **Used by:** JQuanta Physics, JQuanta Chemistry, JQuanta Biology and JQuanta Maths. A change here is a change for all of them, so test them all.
-- **To try a change in a subject:** `mvn install` puts this library on your own computer, where the subjects find it.
-- **You need:** Java 25 or newer, and Maven. It uses DJUnits, JFreeChart and JXMapViewer2.
+- **To try a change in a subject:** `./mvnw install` puts this library on your own computer, where the subjects find it.
+- **You need:** Java 25 or newer. `./mvnw` gets Maven for you, and on Windows you type `.\mvnw`. The library uses DJUnits, JFreeChart and JXMapViewer2.
 - **The map of the Earth** is the [Blue Marble](https://commons.wikimedia.org/wiki/File:Whole_world_-_land_and_oceans.jpg) of NASA Earth Observatory, made smaller. It is in the public domain.
 
 - **The maps** are © [Mapbox](https://www.mapbox.com/about/maps/) and © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). These names have to stay on the map. The Mapbox logo belongs to Mapbox.
