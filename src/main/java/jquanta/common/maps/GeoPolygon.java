@@ -1,9 +1,12 @@
 package jquanta.common.maps;
 
+import org.djunits.quantity.Angle;
 import org.djunits.quantity.Area;
+import org.djunits.quantity.Length;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /// An area on the Earth: a country, a lake, or the zone of an ambulance station. You give the places around it, in the order in
@@ -45,7 +48,7 @@ public record GeoPolygon(List<Ring> rings) {
             }
         }
 
-        private GeoPlace after(int i) {
+        GeoPlace after(int i) {
             return places.get((i + 1) % places.size());
         }
 
@@ -58,7 +61,7 @@ public record GeoPolygon(List<Ring> rings) {
             return degrees;
         }
 
-        private boolean aroundPole() {
+        boolean aroundPole() {
             return Math.abs(turn()) > 180;
         }
 
@@ -78,7 +81,7 @@ public record GeoPolygon(List<Ring> rings) {
         }
 
         /// True if this line goes around the North Pole: then that pole is on the smallest side of it.
-        private boolean aroundNorthPole() {
+        boolean aroundNorthPole() {
             return aroundPole() && toEquator() * Math.signum(turn()) > 0;
         }
 
@@ -89,7 +92,7 @@ public record GeoPolygon(List<Ring> rings) {
 
         /// Walk from the place straight to the North Pole, and count how often you cross the line. Outside, you cross it an even
         /// number of times: in and out again. If the pole itself is inside, it is the other way around.
-        private boolean contains(GeoPlace place) {
+        boolean contains(GeoPlace place) {
             boolean inside = aroundNorthPole();
             for (int i = 0; i < places.size(); i++) {
                 GeoPlace from = places.get(i);
@@ -139,6 +142,18 @@ public record GeoPolygon(List<Ring> rings) {
     /// An area with these places around it, in the order in which you walk around. Both directions are fine.
     public static GeoPolygon of(List<GeoPlace> places) {
         return new GeoPolygon(List.of(new Ring(places, false)));
+    }
+
+    /// Everything within this distance of a place, over the round Earth: where a siren can be heard, or how far a helicopter can
+    /// fly. It is drawn as a figure with 360 corners.
+    ///
+    /// @throws IllegalArgumentException if the radius is not larger than 0, or not smaller than a quarter of the way around the
+    ///                                  Earth, 10 007 km
+    public static GeoPolygon circle(GeoPlace center, Length radius) {
+        if (!(radius.si() > 0 && radius.si() < Math.PI / 2 * Mercator.EARTH_RADIUS)) {
+            throw new IllegalArgumentException("The radius is between 0 and 10 007 km, not " + radius);
+        }
+        return of(IntStream.range(0, 360).mapToObj(i -> center.destination(new Angle(i, Angle.Unit.deg), radius)).toList());
     }
 
     /// Reads an area from a file in the folder src/main/resources of your project. Every line is one place, just like in

@@ -1,5 +1,7 @@
 package jquanta.common.maps;
 
+import org.djunits.quantity.Length;
+import org.djunits.quantity.Angle;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -184,5 +186,28 @@ public class GeoPolygonTest {
 
     private static GeoPolygon box(double south, double west, double north, double east) {
         return GeoPolygon.of(new GeoPlace(south, west), new GeoPlace(south, east), new GeoPlace(north, east), new GeoPlace(north, west));
+    }
+
+    @Test
+    public void testCircle() {
+        double earth = GeoPlace.EARTH_RADIUS.si();
+        for (GeoPlace center : List.of(new GeoPlace(52.09, 5.12), new GeoPlace(-17, 179.9), new GeoPlace(90, 0), new GeoPlace(-85, 40))) {
+            for (double radius : new double[] {5_000, 500_000, 3_000_000}) {
+                GeoPolygon circle = GeoPolygon.circle(center, new Length(radius, Length.Unit.m));
+                // The part of a ball around a place: 2πR²(1 - cos(r / R))
+                double area = 2 * Math.PI * earth * earth * 2 * Math.pow(Math.sin(radius / earth / 2), 2);
+                assertEquals(1, circle.area().si() / area, 0.002, center + " with " + radius);
+                assertTrue(circle.contains(center), center + " with " + radius);
+                for (int course = 0; course < 360; course += 45) {
+                    Angle angle = new Angle(course, Angle.Unit.deg);
+                    assertTrue(circle.contains(center.destination(angle, new Length(0.98 * radius, Length.Unit.m))));
+                    assertFalse(circle.contains(center.destination(angle, new Length(1.02 * radius, Length.Unit.m))));
+                }
+            }
+        }
+        for (double wrong : new double[] {0, -1, 10_008_000, Double.NaN}) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> GeoPolygon.circle(new GeoPlace(0, 0), new Length(wrong, Length.Unit.m)));
+        }
     }
 }

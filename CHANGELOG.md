@@ -15,6 +15,11 @@ Not released yet.
 - `GeoPolygon`: an area on the Earth, such as a country with islands and lakes. How large is it, and is a place in it? It also works around a pole and across the line of 180 degrees. `GeoBounds` is the smallest box around places.
 - `MapProjection`: four ways to make the round Earth flat, and how much each one stretches: Mercator, equal area, equirectangular, and the map with the right distances from one place.
 - `Coordinates`: writes and reads a place with degrees, minutes and seconds. `DutchGrid`: the grid of the Netherlands, in meters, that Dutch open data uses.
+- `WorldMap`: the whole Earth, with a button for each `MapProjection`. Your routes, areas and places change with it. `addCircles(...)` puts equally large circles all over the Earth, so you see how a map stretches them. The land is not in this library: you give it with `setLand(...)`.
+- `SimpleMap.addArea(...)`: an area on the map, also with holes and islands.
+- `SimpleMap.addGrid(...)`, `GeoGrid` and `ColorScale`: a color on the map for every square, such as the height or how many people live there. The squares can follow latitude and longitude, or the grid of the Netherlands.
+- `SimpleMap.addSource(...)`: thanks the makers of your data on the map, with a link.
+- `WorldMapExample` and `MapGridExample`, between the tests.
 
 ## 0.5.0 (25 December 2026)
 

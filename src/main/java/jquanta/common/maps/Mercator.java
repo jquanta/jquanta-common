@@ -23,6 +23,16 @@ final class Mercator {
         return 0.5 - Math.log(Math.tan(Math.PI / 4 + angle / 2)) / (2 * Math.PI);
     }
 
+    /// The longitude at this x. Past the edge of the map, it is more than 180 or less than -180.
+    static double longitude(double x) {
+        return x * 360 - 180;
+    }
+
+    /// The latitude at this y.
+    static double latitude(double y) {
+        return Math.toDegrees(Math.atan(Math.sinh((1 - 2 * y) * Math.PI)));
+    }
+
     /// How long a meter is on the map. The map stretches, so a meter in Norway is longer than a meter in Kenya.
     static double meter(double latitude) {
         double angle = Math.toRadians(Math.clamp(latitude, -LAST_LATITUDE, LAST_LATITUDE));

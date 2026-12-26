@@ -26,6 +26,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Random;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.Icon;
 import javax.swing.JComponent;
@@ -221,7 +222,10 @@ public class SimpleMapTest {
         SwingUtilities.invokeAndWait(window(map, folder)::dispose);
         for (Executable change : List.<Executable>of(
                 () -> map.addCorridor("again", EAST), () -> map.addBuffer("zone", EAST, new Length(1, Length.Unit.km)),
-                () -> map.addPlace("place", new GeoPlace(0, 10)), () -> map.addInfo("Length", "22.2 km"))) {
+                () -> map.addPlace("place", new GeoPlace(0, 10)), () -> map.addInfo("Length", "22.2 km"),
+                () -> map.addArea("area", GeoPolygon.circle(new GeoPlace(0, 10), new Length(1, Length.Unit.km))),
+                () -> map.addGrid("grid", GeoGrid.of(new GeoBounds(0, 0, 1, 1), new double[1][1]), ColorScale.of(0, 1, "")),
+                () -> map.addSource("© CBS", "https://www.cbs.nl"))) {
             IllegalStateException refusal = assertThrows(IllegalStateException.class, change);
             assertEquals("This map is shown already, so it can't change anymore. Add everything before show().",
                     refusal.getMessage());
@@ -348,6 +352,127 @@ public class SimpleMapTest {
         icon.paintIcon(legend, graphics, 0, 0);
         graphics.dispose();
         return image;
+    }
+
+    @Test
+    public void testAnAreaIsFilledAndHasALineAroundIt() {
+        SimpleMap map = new SimpleMap("");
+        map.addArea("town", GeoPolygon.of(new GeoPlace(-1, 10), new GeoPlace(-1, 12), new GeoPlace(1, 12), new GeoPlace(1, 10))
+                .without(GeoPolygon.circle(new GeoPlace(0, 11), new Length(30, Length.Unit.km))));
+        BufferedImage image = image(map);
+        int empty = image.getRGB(5, 300);
+        assertEquals(empty, image.getRGB(400, 300), "the hole is empty");
+        // The town is 2 degrees wide. At zoom level 10 of 17, one degree is 364 pixels; one step farther away it is 182
+        int filled = image.getRGB(400 + 120, 300);
+        assertNotEquals(empty, filled);
+        assertNotEquals(FIRST, filled, "you can see the map through it");
+        assertEquals(filled, image.getRGB(400, 300 + 120));
+        assertTrue(contains(image, SimpleMap.COLORS[0]), "the line around it");
+    }
+
+    @Test
+    public void testAnAreaWithYourOwnColor() {
+        SimpleMap map = new SimpleMap("");
+        map.addArea("town", GeoPolygon.circle(new GeoPlace(0, 11), new Length(30, Length.Unit.km)), Color.GREEN);
+        map.addPlace("place", new GeoPlace(0, 11));
+        BufferedImage image = image(map);
+        assertTrue(contains(image, Color.GREEN));
+        assertEquals(SimpleMap.COLORS[1].getRGB(), image.getRGB(400, 300), "the place is on top");
+    }
+
+    /** For every pixel, the color of the grid has to be the color of the number at that place. */
+    @Test
+    public void testEveryPixelOfAGridHasTheRightColor() {
+        double[][] values = new double[20][30];
+        Random random = new Random(1);
+        for (double[] row : values) {
+            Arrays.setAll(row, _ -> random.nextInt(5) == 0 ? Double.NaN : random.nextDouble());
+        }
+        ColorScale scale = ColorScale.of(0, 1, "");
+        for (GeoGrid grid : List.of(
+                GeoGrid.ofDutchGrid(new DutchGrid(100_000, 400_000), new Length(5, Length.Unit.km), values),
+                GeoGrid.of(new GeoBounds(-40, 150, 30, -120), values))) {
+            SimpleMap map = new SimpleMap("");
+            map.addGrid("numbers", grid, scale);
+            BufferedImage image = image(map);
+            MapView view = map.panel(800, 600, MapSource.OPENSTREETMAP, NO_TILES).map;
+            Rectangle window = view.getViewportBounds();
+            double world = MapSource.LARGEST_WORLD >> view.getZoom();
+            int empty = new Color(0xEEECE8).getRGB();
+            int wrong = 0;
+            int checked = 0;
+            // Not under the legend and the buttons
+            for (int x = 230; x < 740; x += 3) {
+                for (int y = 5; y < 560; y += 3) {
+                    double longitude = Math.IEEEremainder(Mercator.longitude((window.x + x + 0.5) / world), 360);
+                    double value = grid.valueAt(new GeoPlace(Mercator.latitude((window.y + y + 0.5) / world), longitude));
+                    int expected = Double.isNaN(value) ? empty : over(scale.color(value), empty);
+                    wrong += close(expected, image.getRGB(x, y)) ? 0 : 1;
+                    checked++;
+                }
+            }
+            // Only right on the line between two cells it may be the other one
+            assertTrue(wrong < checked / 100, wrong + " of " + checked + " pixels are wrong");
+        }
+    }
+
+    private static int over(Color color, int background) {
+        Color behind = new Color(background);
+        double part = GridPainter.ALPHA / 255.0;
+        return new Color((int) (part * color.getRed() + (1 - part) * behind.getRed()),
+                (int) (part * color.getGreen() + (1 - part) * behind.getGreen()),
+                (int) (part * color.getBlue() + (1 - part) * behind.getBlue())).getRGB();
+    }
+
+    private static boolean close(int one, int other) {
+        Color a = new Color(one);
+        Color b = new Color(other);
+        return Math.abs(a.getRed() - b.getRed()) <= 3 && Math.abs(a.getGreen() - b.getGreen()) <= 3
+                && Math.abs(a.getBlue() - b.getBlue()) <= 3;
+    }
+
+    /** Many small cells in one pixel: half of them has a number, so the color is half as strong. */
+    @Test
+    public void testSmallCellsAreMixed() {
+        double[][] values = new double[2400][2400];
+        for (int row = 0; row < 2400; row++) {
+            for (int column = 0; column < 2400; column++) {
+                values[row][column] = (row + column) % 2 == 0 ? 1 : Double.NaN;
+            }
+        }
+        SimpleMap map = new SimpleMap("");
+        map.addGrid("chessboard", GeoGrid.of(new GeoBounds(-1, 10, 1, 12), values), ColorScale.of(0, 1, ""));
+        BufferedImage image = image(map);
+        double darkness = 0;
+        for (int x = 350; x < 450; x++) {
+            for (int y = 250; y < 350; y++) {
+                darkness += (0xEC - new Color(image.getRGB(x, y)).getGreen()) / 10_000.0;
+            }
+        }
+        // The full color would be 0xEC - 0x01 darker, times how see-through it is
+        assertEquals((0xEC - 0x01) * GridPainter.ALPHA / 255.0 / 2, darkness, 8);
+    }
+
+    @Test
+    public void testTheLegendOfAGrid() {
+        SimpleMap map = new SimpleMap("");
+        map.addGrid("Depth", GeoGrid.of(new GeoBounds(-1, 10, 1, 12), new double[][] {{1, 2}}), ColorScale.water(0, 2, "m"));
+        map.addArea("town", GeoPolygon.circle(new GeoPlace(0, 11), new Length(30, Length.Unit.km)));
+        JComponent legend = (JComponent) map.panel(800, 600, MapSource.OPENSTREETMAP, NO_TILES).getComponent(1);
+        assertEquals("town", ((JLabel) legend.getComponent(0)).getText());
+        assertEquals("Depth", ((JLabel) legend.getComponent(1)).getText());
+        BufferedImage bar = swatch(legend, 2);
+        assertTrue(new Color(bar.getRGB(5, 5)).getRed() > new Color(bar.getRGB(180, 5)).getRed() + 80, "from light to dark");
+    }
+
+    @Test
+    public void testTheMakersOfTheDataAreThanked() {
+        SimpleMap map = new SimpleMap("");
+        map.addSource("© CBS", "https://www.cbs.nl/a%20page");
+        assertThrows(IllegalArgumentException.class, () -> map.addSource("© CBS", "www.cbs.nl"));
+        MapPanel panel = map.panel(800, 600, MapSource.OPENSTREETMAP, NO_TILES);
+        List<String> texts = parts(panel, JLabel.class).stream().filter(Component::isVisible).map(JLabel::getText).toList();
+        assertTrue(texts.containsAll(List.of("© CBS", "© OpenStreetMap contributors")), texts.toString());
     }
 
     @Test

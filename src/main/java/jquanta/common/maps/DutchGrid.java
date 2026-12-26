@@ -70,9 +70,17 @@ public record DutchGrid(double x, double y) {
     ///
     /// @throws IllegalArgumentException if it is not in or close to the Netherlands
     public static DutchGrid of(GeoPlace place) {
-        double north = 0.36 * (place.latitude() - LATITUDE);
-        double east = 0.36 * (place.longitude() - LONGITUDE);
-        return new DutchGrid(X + sum(TO_X, north, east), Y + sum(TO_Y, north, east));
+        double[] found = new double[2];
+        find(place.latitude(), place.longitude(), found);
+        return new DutchGrid(found[0], found[1]);
+    }
+
+    /// Puts the x and the y of a place in found, also when it is a bit outside the grid.
+    static void find(double latitude, double longitude, double[] found) {
+        double north = 0.36 * (latitude - LATITUDE);
+        double east = 0.36 * (longitude - LONGITUDE);
+        found[0] = X + sum(TO_X, north, east);
+        found[1] = Y + sum(TO_Y, north, east);
     }
 
     /// The same place, with its latitude and longitude.
