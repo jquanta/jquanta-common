@@ -38,7 +38,7 @@ jobs:
           server-password: CENTRAL_TOKEN
       - name: The tag and the version in pom.xml are the same
         run: |
-          version=$(mvn -B -q help:evaluate -Dexpression=project.version -DforceStdout)
+          version=$(./mvnw -B -q help:evaluate -Dexpression=project.version -DforceStdout)
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
             echo "The tag is $GITHUB_REF_NAME, but pom.xml says $version"
             exit 1
@@ -57,7 +57,7 @@ jobs:
         # bc: sign in Java, so no gpg program and no password prompt.
         # The job waits until Maven Central has really published it.
         run: >
-          xvfb-run -a mvn -B -Prelease deploy
+          xvfb-run -a ./mvnw -B -Prelease deploy
           -Dgpg.signer=bc -DautoPublish=true -DwaitUntil=published
         env:
           CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
