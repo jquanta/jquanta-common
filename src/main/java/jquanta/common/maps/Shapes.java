@@ -1,5 +1,8 @@
 package jquanta.common.maps;
 
+import org.djunits.quantity.Angle;
+import org.djunits.quantity.Length;
+
 import java.awt.geom.Path2D;
 import java.util.ArrayList;
 import java.util.List;
@@ -52,21 +55,15 @@ final class Shapes {
     /// line from the left to the right side of the map.
     static Path2D ring(GeoPlace center, double meters) {
         Path2D ring = new Path2D.Double();
-        double angle = meters / Mercator.EARTH_RADIUS;
-        double latitude = Math.toRadians(center.latitude());
-        double longitude = Math.toRadians(center.longitude());
+        Length distance = new Length(meters, Length.Unit.m);
         double previous = Mercator.x(center.longitude());
         for (int i = 0; i <= CORNERS; i++) {
-            double bearing = 2 * Math.PI * i / CORNERS;
-            double to = Math.asin(Math.clamp(Math.sin(latitude) * Math.cos(angle)
-                    + Math.cos(latitude) * Math.sin(angle) * Math.cos(bearing), -1, 1));
-            double east = longitude + Math.atan2(Math.sin(bearing) * Math.sin(angle) * Math.cos(latitude),
-                    Math.cos(angle) - Math.sin(latitude) * Math.sin(to));
-            double x = Mercator.x(Math.toDegrees(east));
+            GeoPlace edge = center.destination(new Angle(2 * Math.PI * i / CORNERS, Angle.Unit.rad), distance);
+            double x = Mercator.x(edge.longitude());
             // The short way from the point before, also across the edge of the map
             x -= Math.rint(x - previous);
             previous = x;
-            add(ring, i == 0, x, Mercator.y(Math.toDegrees(to)));
+            add(ring, i == 0, x, Mercator.y(edge.latitude()));
         }
         return ring;
     }

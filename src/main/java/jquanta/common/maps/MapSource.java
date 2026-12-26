@@ -23,6 +23,15 @@ enum MapSource {
         String address(GeoPlace place, int level) {
             return String.format(Locale.ROOT, address, place.latitude(), place.longitude(), level);
         }
+
+        /// Thanks to the makers of the data on the map.
+        static Link toData(String text, String address) {
+            if (text.isBlank() || !address.matches("https?://\\S+")) {
+                throw new IllegalArgumentException("Thank the makers with a text and an address that starts with https://, not \""
+                        + text + "\" and \"" + address + "\"");
+            }
+            return new Link(text, address);
+        }
     }
 
     /// At the closest zoom level, the whole world is this many pixels wide. It is the same for all sources.

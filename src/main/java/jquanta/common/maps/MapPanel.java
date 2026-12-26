@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.function.Consumer;
 import javax.swing.*;
 
 /// The map with everything that lies on top of it: the legend, the buttons, a message if something is wrong, and the
@@ -24,6 +25,8 @@ class MapPanel extends JPanel {
     private final JPanel legend;
     private final JPanel buttons = new JPanel(new GridLayout(0, 1, 0, 2));
     private final JPanel links = new Paper(new FlowLayout(FlowLayout.LEFT, 8, 3));
+    /// Thanks to the makers of the data on the map, above the links of the map itself.
+    private final JPanel data = new Paper(new FlowLayout(FlowLayout.LEFT, 8, 3));
     private final JLabel logo = new JLabel(new Logo());
     private final Paper message = new Paper(new FlowLayout(FlowLayout.CENTER, 10, 6));
     private final JLabel messageText = new JLabel();
@@ -34,11 +37,16 @@ class MapPanel extends JPanel {
     private final Path folder;
 
     MapPanel(List<MapView.Layer> layers) {
-        this(layers, TileStore.FOLDER);
+        this(layers, TileStore.FOLDER, List.of());
     }
 
     /// For the tests: with the tiles in another folder.
     MapPanel(List<MapView.Layer> layers, Path folder) {
+        this(layers, folder, List.of());
+    }
+
+    /// With thanks to the makers of these data.
+    MapPanel(List<MapView.Layer> layers, Path folder, List<MapSource.Link> sources) {
         super(null);
         this.folder = folder;
         map = new MapView(layers);
@@ -51,7 +59,11 @@ class MapPanel extends JPanel {
         message.add(messageText);
         message.setVisible(false);
         again.setRepeats(false);
-        for (JComponent part : List.of(message, legend, buttons, links, logo, map)) {
+        for (MapSource.Link source : sources) {
+            data.add(link(source.text(), () -> open(source.address())));
+        }
+        data.setVisible(!sources.isEmpty());
+        for (JComponent part : List.of(message, legend, buttons, links, logo, data, map)) {
             add(part);
         }
     }
@@ -123,7 +135,7 @@ class MapPanel extends JPanel {
         logo.setVisible(source == MapSource.MAPBOX_OUTDOORS);
         links.removeAll();
         for (MapSource.Link link : source.links()) {
-            links.add(link(link, source));
+            links.add(link(link.text(), () -> open(link.address(map.place(), source.level(map.getZoom())))));
         }
         doLayout();
         map.show(source, tiles);
@@ -162,37 +174,53 @@ class MapPanel extends JPanel {
         });
     }
 
-    private JLabel link(MapSource.Link link, MapSource source) {
-        JLabel label = new JLabel(link.text());
+    /// A text that does something when you click on it.
+    static JLabel link(String text, Runnable action) {
+        JLabel label = new JLabel(text);
         label.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 11));
         label.setForeground(Color.DARK_GRAY);
         label.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         label.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent event) {
-                open(link.address(map.place(), source.level(map.getZoom())));
+                action.run();
             }
         });
         return label;
     }
 
     private void open(String address) {
+        open(address, _ -> tell("Look at " + address));
+    }
+
+    /// Opens a page in your browser, or does something else if that is impossible.
+    static void open(String address, Consumer<String> otherwise) {
         try {
             Desktop.getDesktop().browse(URI.create(address));
         } catch (IOException | UnsupportedOperationException e) {
-            tell("Look at " + address);
+            otherwise.accept(address);
         }
     }
 
-    private static JPanel legend(List<MapView.Layer> layers) {
-        JPanel legend = new Paper(new GridLayout(0, 1, 0, 4));
-        legend.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 12));
+    static JPanel legend(List<MapView.Layer> layers) {
+        JPanel legend = new Paper(null);
+        legend.setLayout(new BoxLayout(legend, BoxLayout.Y_AXIS));
+        legend.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 12));
         for (MapView.Layer layer : layers.reversed()) {
             JLabel name = new JLabel(layer.name(), new Swatch(layer), SwingConstants.LEADING);
+            name.setBorder(BorderFactory.createEmptyBorder(2, 0, 2, 0));
+            if (layer.kind() == MapView.Kind.GRID) {
+                // The name is above the scale
+                name = new JLabel(layer.name());
+                name.setBorder(BorderFactory.createEmptyBorder(4, 0, 2, 0));
+            }
             name.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
             name.setForeground(Color.BLACK);
             name.setIconTextGap(8);
             legend.add(name);
+            if (layer.kind() == MapView.Kind.GRID) {
+                legend.add(new JLabel(new ScaleBar(layer.grid())));
+            }
         }
         legend.setVisible(!layers.isEmpty());
         return legend;
@@ -204,15 +232,16 @@ class MapPanel extends JPanel {
         int right = getWidth() - GAP;
         int bottom = getHeight() - GAP;
         map.setBounds(0, 0, getWidth(), getHeight());
-        for (JComponent part : List.of(legend, buttons, links, logo, message)) {
+        for (JComponent part : List.of(legend, buttons, links, logo, data, message)) {
             part.setSize(part.getPreferredSize());
         }
         legend.setLocation(GAP, GAP);
         buttons.setLocation(right - buttons.getWidth(), GAP);
         links.setLocation(getWidth() - links.getWidth(), getHeight() - links.getHeight());
+        data.setLocation(getWidth() - data.getWidth(), links.getY() - data.getHeight());
         logo.setLocation(GAP, bottom - logo.getHeight());
         message.setLocation((getWidth() - message.getWidth()) / 2, bottom - message.getHeight() - 30);
-        for (JComponent part : List.of(legend, buttons, links, message)) {
+        for (JComponent part : List.of(legend, buttons, links, data, message)) {
             part.doLayout();
         }
     }
@@ -243,6 +272,15 @@ class MapPanel extends JPanel {
         @Override
         public void paintIcon(Component component, Graphics graphics, int x, int y) {
             switch (layer.kind()) {
+                case AREA -> {
+                    graphics.setColor(MapView.withAlpha(layer.color(), 90));
+                    graphics.fillRect(x, y, getIconWidth(), getIconHeight());
+                    graphics.setColor(layer.color());
+                    graphics.drawRect(x, y, getIconWidth() - 1, getIconHeight() - 1);
+                }
+                case GRID -> {
+                    // It has a scale instead
+                }
                 case ZONE -> {
                     graphics.setColor(MapView.withAlpha(layer.color(), 90));
                     graphics.fillRect(x, y, getIconWidth(), getIconHeight());
@@ -267,6 +305,40 @@ class MapPanel extends JPanel {
         @Override
         public int getIconHeight() {
             return 14;
+        }
+    }
+
+    /// All colors of a grid, with the lowest and the highest number below them.
+    private record ScaleBar(GridPainter grid) implements Icon {
+
+        private static final int WIDTH = 190;
+        private static final Font FONT = new Font(Font.SANS_SERIF, Font.PLAIN, 11);
+
+        @Override
+        public void paintIcon(Component component, Graphics graphics, int x, int y) {
+            Graphics2D g = (Graphics2D) graphics.create();
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            for (int i = 0; i < WIDTH; i++) {
+                // As see-through as on the map
+                g.setColor(MapView.withAlpha(grid.scale().colorAt((double) i / (WIDTH - 1)), GridPainter.ALPHA));
+                g.fillRect(x + i, y, 1, 14);
+            }
+            g.setFont(FONT);
+            g.setColor(Color.BLACK);
+            g.drawString(grid.scale().lowest(grid.grid().lowest()), x, y + 27);
+            String highest = grid.scale().highest(grid.grid().highest());
+            g.drawString(highest, x + WIDTH - g.getFontMetrics().stringWidth(highest), y + 27);
+            g.dispose();
+        }
+
+        @Override
+        public int getIconWidth() {
+            return WIDTH;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return 32;
         }
     }
 

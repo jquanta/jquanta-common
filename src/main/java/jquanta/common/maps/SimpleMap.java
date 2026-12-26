@@ -20,11 +20,14 @@ import javax.swing.*;
 /// ```
 ///
 /// A route is a [GeoCorridor]: a list of places, with [#addCorridor] it becomes a line. With [#addBuffer], you get a zone
-/// on both sides of the route, and with [#addPlace] a dot with a name. The map begins where everything fits. You can
-/// drag it, and zoom with the wheel of your mouse, a double click or the buttons. The keyboard works too: the arrows,
-/// + and -, and 0 to see everything again.
+/// on both sides of the route, and with [#addPlace] a dot with a name. [#addArea] fills a [GeoPolygon], such as a town, and
+/// [#addGrid] gives every cell of a [GeoGrid] the color of its number.
 ///
-/// With addInfo, you get a panel on the right side, with the numbers that belong to your map.
+/// The map begins where everything fits. You can drag it, and zoom with the wheel of your mouse, a double click or the
+/// buttons. The keyboard works too: the arrows, + and -, and 0 to see everything again.
+///
+/// With addInfo, you get a panel on the right side, with the numbers that belong to your map. With [#addSource], you thank the
+/// makers of your data.
 ///
 /// You need internet for the map behind the lines. Without a token, it is OpenStreetMap. With a token of Mapbox, it is
 /// Mapbox Outdoors: put it in the environment variable MAPBOX_ACCESS_TOKEN, or in a file .env in the folder of your
@@ -36,13 +39,18 @@ public final class SimpleMap {
             new Color(0xC8452F), new Color(0x1F5FA8), new Color(0x2F8F4E), new Color(0x8E44AD), new Color(0xD98200), Color.DARK_GRAY
     };
 
+    private static final ProjectedShapes MERCATOR = new ProjectedShapes(new MapProjection.Mercator());
+
     private final String title;
     /// After [#show()], nothing changes anymore: the window may be reading it on the Swing thread.
     private boolean shown;
+    private final List<MapView.Layer> grids = new ArrayList<>();
+    private final List<MapView.Layer> areas = new ArrayList<>();
     private final List<MapView.Layer> zones = new ArrayList<>();
     private final List<MapView.Layer> lines = new ArrayList<>();
     private final List<MapView.Layer> places = new ArrayList<>();
     private final List<InfoPanel.Info> infos = new ArrayList<>();
+    private final List<MapSource.Link> sources = new ArrayList<>();
 
     /// A new, empty map. Nothing is shown until you call [#show()].
     ///
@@ -67,6 +75,25 @@ public final class SimpleMap {
         zones.add(new MapView.Layer(name, Shapes.zone(corridor, meters), nextColor(), MapView.Kind.ZONE));
     }
 
+    /// Adds an area, with the next color. You can still read the map through it.
+    public void addArea(String name, GeoPolygon area) {
+        addArea(name, area, nextColor());
+    }
+
+    /// Adds an area with a color that you choose, such as the color of a party.
+    public void addArea(String name, GeoPolygon area, Color color) {
+        notShownYet();
+        areas.add(MapView.Layer.area(name, area, color, MERCATOR));
+    }
+
+    /// Adds a grid: every cell gets the color of its number, and a cell without a number stays empty. The legend shows the
+    /// scale.
+    public void addGrid(String name, GeoGrid grid, ColorScale scale) {
+        notShownYet();
+        GridPainter painter = new GridPainter(grid, scale);
+        grids.add(new MapView.Layer(name, painter.shape(), null, MapView.Kind.GRID, null, painter));
+    }
+
     /// Adds a place: a dot, with its name next to it.
     public void addPlace(String name, GeoPlace place) {
         notShownYet();
@@ -80,13 +107,25 @@ public final class SimpleMap {
         infos.add(new InfoPanel.Info(name, text));
     }
 
-    private Color nextColor() {
-        return COLORS[(lines.size() + zones.size() + places.size()) % COLORS.length];
+    /// Thanks the makers of your data, at the bottom of the map. Many licenses ask for this. You can click on it. The makers of
+    /// the map itself are always there already.
+    ///
+    /// @param text    such as "© CBS"
+    /// @param address the page of the makers, such as "https://www.cbs.nl"
+    public void addSource(String text, String address) {
+        notShownYet();
+        sources.add(MapSource.Link.toData(text, address));
     }
 
-    /// The zones come first, so that they never hide a line, and the places last, so that you can always see them.
+    private Color nextColor() {
+        return COLORS[(areas.size() + lines.size() + zones.size() + places.size()) % COLORS.length];
+    }
+
+    /// The grids and areas come first, and then the zones, so that they never hide a line. The lines follow, and the places last, so that you can always see them.
     private List<MapView.Layer> layers() {
-        List<MapView.Layer> layers = new ArrayList<>(zones);
+        List<MapView.Layer> layers = new ArrayList<>(grids);
+        layers.addAll(areas);
+        layers.addAll(zones);
         layers.addAll(lines);
         layers.addAll(places);
         return layers;
@@ -112,7 +151,7 @@ public final class SimpleMap {
     /// The window with the map, before you see it. The tests give it another folder for the tiles.
     JFrame window(MapboxToken token, Path folder) {
         shown = true;
-        MapPanel panel = new MapPanel(layers(), folder);
+        MapPanel panel = new MapPanel(layers(), folder, sources);
         panel.setPreferredSize(new Dimension(1000, 750));
         JFrame window = new JFrame(title);
         window.add(panel);
@@ -128,7 +167,7 @@ public final class SimpleMap {
 
     /// For the tests: the same map, without a window.
     MapPanel panel(int width, int height, MapSource source, LocalCache tiles) {
-        MapPanel panel = new MapPanel(layers());
+        MapPanel panel = new MapPanel(layers(), TileStore.FOLDER, sources);
         panel.start(source, tiles, width, height);
         return panel;
     }

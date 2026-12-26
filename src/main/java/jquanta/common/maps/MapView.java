@@ -19,6 +19,7 @@ import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -35,17 +36,26 @@ class MapView extends JXMapViewer {
         QUIET.setLevel(Level.OFF);
     }
 
-    /// Something to draw. The shape is in the coordinates of Mercator.
-    record Layer(String name, Path2D shape, Color color, Kind kind) {
+    /// Something to draw. The shape is in the coordinates of Mercator, or of another projection on a [WorldMap].
+    ///
+    /// @param shape the line, the zone, the place, or the line around an area or a grid
+    /// @param fill  what to fill for an area, see [ProjectedShapes#area]. For something else, it is null
+    /// @param grid  the cells of a grid, or null for something else
+    record Layer(String name, Path2D shape, Color color, Kind kind, Path2D fill, GridPainter grid) {
 
-        boolean zone() {
-            return kind == Kind.ZONE;
+        Layer(String name, Path2D shape, Color color, Kind kind) {
+            this(name, shape, color, kind, null, null);
+        }
+
+        static Layer area(String name, GeoPolygon area, Color color, ProjectedShapes shapes) {
+            return new Layer(name, shapes.border(area), color, Kind.AREA, shapes.area(area), null);
         }
     }
 
-    /// A line is drawn, a zone is filled, and a place is a dot with its name next to it. Something that moves is drawn by
+    /// A line is drawn, a zone is filled, an area is filled and has a line around it, a grid has a color for every cell, and a
+    /// place is a dot with its name next to it. Something that moves is drawn by
     /// the [Overlay]: its layer only gives it a place in the legend, and the room that it needs when the map starts.
-    enum Kind { LINE, ZONE, PLACE, MOVING }
+    enum Kind { LINE, ZONE, AREA, GRID, PLACE, MOVING }
 
     /// Draws what moves, on top of the layers. [MapAnimation] sets it.
     interface Overlay {
@@ -248,33 +258,65 @@ class MapView extends JXMapViewer {
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
         Rectangle view = getViewportBounds();
         double world = world(getZoom());
-        // The world repeats itself, so a line can be visible one world to the left or to the right
-        for (int shift = -1; shift <= 1; shift++) {
-            AffineTransform toScreen = new AffineTransform(world, 0, 0, world, shift * world - view.x, -view.y);
-            for (Layer layer : layers) {
-                if (layer.kind() == Kind.MOVING) {
-                    continue;
-                }
-                Shape shape = toScreen.createTransformedShape(layer.shape());
-                if (layer.kind() == Kind.PLACE) {
-                    drawPlace(g, layer, shape.getBounds2D());
-                } else if (layer.zone()) {
-                    g.setColor(withAlpha(layer.color(), 90));
-                    g.fill(shape);
-                } else {
-                    g.setColor(withAlpha(Color.WHITE, 220));
-                    g.setStroke(new BasicStroke(7, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                    g.draw(shape);
-                    g.setColor(layer.color());
-                    g.setStroke(new BasicStroke(4, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-                    g.draw(shape);
-                }
-            }
-            if (overlay != null) {
-                overlay.draw(g, toScreen);
-            }
+        AffineTransform toScreen = new AffineTransform(world, 0, 0, world, -view.x, -view.y);
+        for (Layer layer : layers) {
+            draw(g, layer, toScreen, new Rectangle(getSize()), true);
+        }
+        if (overlay != null) {
+            forEachWorld(toScreen, true, shifted -> overlay.draw(g, shifted));
         }
         g.dispose();
+    }
+
+    /// The world repeats itself, so a line can be visible one world to the left or to the right.
+    static void forEachWorld(AffineTransform toScreen, boolean repeats, Consumer<AffineTransform> draw) {
+        for (int shift = repeats ? -1 : 0; shift <= (repeats ? 1 : 0); shift++) {
+            AffineTransform shifted = new AffineTransform(toScreen);
+            shifted.translate(shift, 0);
+            draw.accept(shifted);
+        }
+    }
+
+    /// Draws one layer.
+    ///
+    /// @param toScreen from the coordinates of the shape to pixels on the screen
+    /// @param window   the part of the screen that you see
+    /// @param repeats  true if the world repeats itself to the left and to the right
+    static void draw(Graphics2D g, Layer layer, AffineTransform toScreen, Rectangle window, boolean repeats) {
+        if (layer.kind() == Kind.AREA) {
+            // This has all worlds already
+            g.setColor(withAlpha(layer.color(), 90));
+            g.fill(toScreen.createTransformedShape(layer.fill()));
+        }
+        forEachWorld(toScreen, repeats, shifted -> drawInOneWorld(g, layer, shifted, window));
+    }
+
+    private static void drawInOneWorld(Graphics2D g, Layer layer, AffineTransform toScreen, Rectangle window) {
+        Shape shape = toScreen.createTransformedShape(layer.shape());
+        switch (layer.kind()) {
+            case MOVING -> {
+                // The overlay draws it
+            }
+            case PLACE -> drawPlace(g, layer, shape.getBounds2D());
+            case GRID -> layer.grid().draw(g, layer.shape(), toScreen, window);
+            case ZONE -> {
+                g.setColor(withAlpha(layer.color(), 90));
+                g.fill(shape);
+            }
+            case AREA -> {
+                g.setColor(layer.color());
+                g.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.draw(shape);
+            }
+            case LINE -> {
+                g.setColor(withAlpha(Color.WHITE, 220));
+                g.setStroke(new BasicStroke(7, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.draw(shape);
+                g.setColor(layer.color());
+                g.setStroke(new BasicStroke(4, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.draw(shape);
+            }
+        }
     }
 
     /// A dot with a white edge, and the name next to it, so you can read it on every map.
