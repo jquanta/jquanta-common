@@ -89,8 +89,9 @@ public final class Slider implements DoubleSupplier {
         listeners.forEach(Runnable::run);
     }
 
-    /// Something that has to happen after every change, such as forgetting what an animation measured.
-    void whenChanged(Runnable listener) {
+    /// Something that has to happen after every change, such as drawing a map again. The animations and maps do this
+    /// themselves. You only need it for a window of your own.
+    public void whenChanged(Runnable listener) {
         listeners.add(listener);
     }
 

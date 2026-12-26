@@ -10,6 +10,7 @@ import org.djunits.quantity.Angle;
 /// | [EqualArea] | sizes | shapes: long near the equator, flat near the poles |
 /// | [Equirectangular] | distances to the north and to the south | everything near the poles is too wide |
 /// | [AzimuthalEquidistant] | distances and courses from one place | everything far away from that place |
+/// | [AzimuthalEqualArea] | sizes | shapes far away from the place in the middle |
 ///
 /// On all these maps, x goes to the right and y goes up. The middle of the map is (0, 0), and one radius of the Earth is 1. So
 /// on the equator of a Mercator map, 1 is 6371 km.
@@ -228,6 +229,71 @@ public sealed interface MapProjection {
         /// On the opposite side of the Earth, every course is right, and this gives one of them.
         private static double course(GeoPlace from, GeoPlace to) {
             return GreatCircle.course(from, to).si();
+        }
+    }
+
+    /// A round map with one place in the middle, where every area has the right size compared with the others. Around the middle,
+    /// the shapes are almost right too. So it is a good map for one country or continent. Johann Heinrich Lambert thought of it
+    /// in 1772.
+    ///
+    /// The place on the opposite side of the Earth is the whole edge of the map. As a point, you get one point on that edge.
+    ///
+    /// @param center the place in the middle
+    record AzimuthalEqualArea(GeoPlace center) implements MapProjection {
+
+        @Override
+        public Point toMap(GeoPlace place) {
+            double distance = distance(place);
+            if (distance < 1e-12) {
+                return new Point(0, 0);
+            }
+            // The straight line through the Earth, from the middle to this place
+            double tunnel = 2 * Math.sin(distance / 2);
+            double course = GreatCircle.course(center, place).si();
+            return new Point(tunnel * Math.sin(course), tunnel * Math.cos(course));
+        }
+
+        @Override
+        public GeoPlace toPlace(Point point) {
+            check(this, point);
+            return center.destination(new Angle(Math.atan2(point.x, point.y), Angle.Unit.rad),
+                    GeoPlace.EARTH_RADIUS.scaleBy(2 * Math.asin(Math.min(1, Math.hypot(point.x, point.y) / 2))));
+        }
+
+        @Override
+        public Stretch stretch(GeoPlace place) {
+            double distance = distance(place);
+            if (distance < 1e-9) {
+                return new Stretch(1, 1, 1);
+            }
+            if (Math.PI - distance < 1e-6) {
+                return new Stretch(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, 1);
+            }
+            // Away from the center, a line is too short. Around the center, it is just as much too long
+            double away = Math.cos(distance / 2);
+            double course = GreatCircle.course(place, center).si();
+            return new Stretch(Math.hypot(away * Math.cos(course), Math.sin(course) / away),
+                    Math.hypot(away * Math.sin(course), Math.cos(course) / away), 1);
+        }
+
+        @Override
+        public double width() {
+            return 4;
+        }
+
+        @Override
+        public double height() {
+            return 4;
+        }
+
+        @Override
+        public boolean contains(Point point) {
+            return Math.hypot(point.x, point.y) <= 2 + 1e-9;
+        }
+
+        /// From the center, in radii of the Earth.
+        private double distance(GeoPlace place) {
+            return center.distanceTo(place).si() / jquanta.common.maps.Mercator.EARTH_RADIUS;
         }
     }
 

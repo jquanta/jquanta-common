@@ -58,7 +58,9 @@ public record GeoPlace(double latitude, double longitude) {
     /// How many degrees to the east another place is, along the short way around the Earth: from -180 to 180. It also works
     /// across the line where 180 and -180 degrees meet.
     double degreesEastTo(GeoPlace other) {
-        return Math.IEEEremainder(other.longitude - longitude, 360);
+        // Not with a remainder: to see if a place is in an area, this runs for every side of the area
+        double degrees = other.longitude - longitude;
+        return degrees > 180 ? degrees - 360 : degrees < -180 ? degrees + 360 : degrees;
     }
 
     /// A direction in radians as a compass course, from 0 up to 360 degrees.

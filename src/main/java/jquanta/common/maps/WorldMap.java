@@ -36,6 +36,10 @@ public final class WorldMap {
     private final String title;
     private boolean shown;
     private GeoPolygon land;
+    /// The part of the Earth that you see, or null for all of it.
+    private GeoBounds view;
+    /// The projection that you see first.
+    private String start = "Mercator";
     private final Map<String, MapProjection> projections = new LinkedHashMap<>();
     private final List<Item> items = new ArrayList<>();
     private final List<InfoPanel.Info> infos = new ArrayList<>();
@@ -67,6 +71,29 @@ public final class WorldMap {
         }
     }
 
+    /// The projection that you see first, before you press a button. Without this, it is Mercator.
+    ///
+    /// @param name the text on the button
+    /// @throws IllegalArgumentException if there is no button with this name
+    public void startWith(String name) {
+        notShownYet();
+        if (!projections.containsKey(name)) {
+            throw new IllegalArgumentException("There is no button with the name \"" + name + "\". There are: "
+                    + String.join(", ", projections.keySet()));
+        }
+        start = name;
+    }
+
+    /// Shows only a part of the Earth, as large as possible, such as one country:
+    ///
+    /// ```
+    /// map.setView(country.bounds());
+    /// ```
+    public void setView(GeoBounds view) {
+        notShownYet();
+        this.view = view;
+    }
+
     /// The land of the Earth, behind everything else.
     public void setLand(GeoPolygon land) {
         notShownYet();
@@ -82,6 +109,13 @@ public final class WorldMap {
     /// Adds an area. You can still see the land through it.
     public void addArea(String name, GeoPolygon area) {
         add(MapView.Kind.AREA, (shapes, color) -> MapView.Layer.area(name, area, color, shapes));
+    }
+
+    /// Adds an area with a color that you choose, such as the color of the party that won there. With this, you can color every
+    /// town or county of a country: areas with the same name and the same color have one line in the legend.
+    public void addArea(String name, GeoPolygon area, Color color) {
+        notShownYet();
+        items.add(new Item(MapView.Kind.REGION, shapes -> MapView.Layer.region(name, area, color, shapes)));
     }
 
     /// Adds circles all over the Earth, one for every 30 degrees of latitude and 60 degrees of longitude. On the real Earth, all
@@ -162,10 +196,10 @@ public final class WorldMap {
     WorldPanel panel() {
         // Areas first, so that they never hide a line, and the places last, so that you can always see them
         List<Function<ProjectedShapes, MapView.Layer>> layers = new ArrayList<>();
-        for (MapView.Kind kind : List.of(MapView.Kind.AREA, MapView.Kind.LINE, MapView.Kind.PLACE)) {
+        for (MapView.Kind kind : List.of(MapView.Kind.REGION, MapView.Kind.AREA, MapView.Kind.LINE, MapView.Kind.PLACE)) {
             items.stream().filter(item -> item.kind == kind).forEach(item -> layers.add(item.layer));
         }
-        return new WorldPanel(projections, land, layers, sources);
+        return new WorldPanel(projections, start, view, land, layers, sources);
     }
 
     /// For the tests: a picture of only the map, in one of the projections.

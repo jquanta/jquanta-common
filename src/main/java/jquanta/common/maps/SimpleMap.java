@@ -1,5 +1,6 @@
 package jquanta.common.maps;
 
+import jquanta.common.charts.Slider;
 import org.djunits.quantity.Length;
 import org.jxmapviewer.cache.LocalCache;
 
@@ -8,6 +9,7 @@ import java.awt.image.BufferedImage;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 import javax.swing.*;
 
 /// Makes a map in three steps: create it, add routes and places, show it. You don't need to know how it works to use it.
@@ -25,6 +27,8 @@ import javax.swing.*;
 ///
 /// The map begins where everything fits. You can drag it, and zoom with the wheel of your mouse, a double click or the
 /// buttons. The keyboard works too: the arrows, + and -, and 0 to see everything again.
+///
+/// With [#addSlider], you change a grid or an information text while you look at the map.
 ///
 /// With addInfo, you get a panel on the right side, with the numbers that belong to your map. With [#addSource], you thank the
 /// makers of your data.
@@ -51,6 +55,7 @@ public final class SimpleMap {
     private final List<MapView.Layer> places = new ArrayList<>();
     private final List<InfoPanel.Info> infos = new ArrayList<>();
     private final List<MapSource.Link> sources = new ArrayList<>();
+    private final List<Slider> sliders = new ArrayList<>();
 
     /// A new, empty map. Nothing is shown until you call [#show()].
     ///
@@ -89,6 +94,17 @@ public final class SimpleMap {
     /// Adds a grid: every cell gets the color of its number, and a cell without a number stays empty. The legend shows the
     /// scale.
     public void addGrid(String name, GeoGrid grid, ColorScale scale) {
+        addGrid(name, () -> grid, scale);
+    }
+
+    /// Adds a grid that changes with a slider. The map asks for the grid at the start, and again after every change of a
+    /// slider. The numbers can change, but the grid stays at the same place:
+    ///
+    /// ```
+    /// Slider sea = map.addSlider("Sea", 0, 8, 2, "m");
+    /// map.addGrid("Water", () -> water(sea.value()), scale);
+    /// ```
+    public void addGrid(String name, Supplier<GeoGrid> grid, ColorScale scale) {
         notShownYet();
         GridPainter painter = new GridPainter(grid, scale);
         grids.add(new MapView.Layer(name, painter.shape(), null, MapView.Kind.GRID, null, painter));
@@ -105,6 +121,29 @@ public final class SimpleMap {
     public void addInfo(String name, String text) {
         notShownYet();
         infos.add(new InfoPanel.Info(name, text));
+    }
+
+    /// Adds a piece of information that changes with a slider, such as the area that is under water.
+    public void addInfo(String name, Supplier<String> text) {
+        notShownYet();
+        infos.add(new InfoPanel.Info(name, text));
+    }
+
+    /// Adds a slider below the map, for a grid or an information text that changes with it. You can add 2 sliders.
+    ///
+    /// @param name  what it changes, such as "Sea"
+    /// @param from  the value at the left side
+    /// @param to    the value at the right side
+    /// @param start the value at the start
+    /// @param unit  the unit after the value, such as "m", or an empty text
+    public Slider addSlider(String name, double from, double to, double start, String unit) {
+        notShownYet();
+        if (sliders.size() == 2) {
+            throw new IllegalStateException("A map has room for 2 sliders, and this one has 2 already.");
+        }
+        Slider slider = new Slider(name, from, to, start, unit);
+        sliders.add(slider);
+        return slider;
     }
 
     /// Thanks the makers of your data, at the bottom of the map. Many licenses ask for this. You can click on it. The makers of
@@ -155,8 +194,21 @@ public final class SimpleMap {
         panel.setPreferredSize(new Dimension(1000, 750));
         JFrame window = new JFrame(title);
         window.add(panel);
+        InfoPanel information = new InfoPanel(infos);
         if (!infos.isEmpty()) {
-            window.add(InfoPanel.withScrollBar(infos), BorderLayout.EAST);
+            window.add(InfoPanel.withScrollBar(information), BorderLayout.EAST);
+        }
+        if (!sliders.isEmpty()) {
+            JPanel controls = new JPanel(new FlowLayout(FlowLayout.CENTER, 24, 8));
+            for (Slider slider : sliders) {
+                controls.add(slider.createControl());
+                slider.whenChanged(() -> {
+                    grids.forEach(layer -> layer.grid().refresh());
+                    information.refresh();
+                    panel.repaint();
+                });
+            }
+            window.add(controls, BorderLayout.SOUTH);
         }
         window.pack();
         window.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);

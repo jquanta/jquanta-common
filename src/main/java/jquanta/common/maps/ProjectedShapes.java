@@ -23,6 +23,7 @@ final class ProjectedShapes {
     /// So many times, a piece is cut in half. After that, two points far apart are really on two sides of the map.
     private static final int MOST_CUTS = 20;
     private static final double JUMP = 0.1;
+    private static final int VIEW_STEPS = 24;
 
     private final MapProjection projection;
     /// The place that is the whole edge of a round map, or null on a map with straight sides.
@@ -30,8 +31,15 @@ final class ProjectedShapes {
 
     ProjectedShapes(MapProjection projection) {
         this.projection = projection;
-        this.edge = projection instanceof MapProjection.AzimuthalEquidistant(GeoPlace center)
-                ? center.destination(new Angle(0, Angle.Unit.rad), GeoPlace.EARTH_RADIUS.scaleBy(Math.PI)) : null;
+        this.edge = switch (projection) {
+            case MapProjection.AzimuthalEquidistant(GeoPlace center) -> opposite(center);
+            case MapProjection.AzimuthalEqualArea(GeoPlace center) -> opposite(center);
+            default -> null;
+        };
+    }
+
+    private static GeoPlace opposite(GeoPlace center) {
+        return center.destination(new Angle(0, Angle.Unit.rad), GeoPlace.EARTH_RADIUS.scaleBy(Math.PI));
     }
 
     /// True if the world repeats itself to the left and to the right.
@@ -47,6 +55,23 @@ final class ProjectedShapes {
     /// The line around the whole map.
     Shape outline() {
         return repeats() ? new Rectangle2D.Double(0, 0, 1, 1) : new Ellipse2D.Double(0, 0, 1, 1);
+    }
+
+    /// The part of the map with this box in it.
+    Rectangle2D view(GeoBounds bounds) {
+        double width = bounds.east() - bounds.west() + (bounds.west() > bounds.east() ? 360 : 0);
+        Rectangle2D view = null;
+        // On a round map, the farthest point can be on every side of the box
+        for (int i = 0; i <= VIEW_STEPS; i++) {
+            for (int j = 0; j <= VIEW_STEPS; j++) {
+                double latitude = bounds.south() + (bounds.north() - bounds.south()) * i / VIEW_STEPS;
+                double longitude = Math.IEEEremainder(bounds.west() + width * j / VIEW_STEPS, 360);
+                Point2D point = point(new GeoPlace(Math.clamp(latitude, -90, 90), longitude));
+                Rectangle2D dot = new Rectangle2D.Double(point.getX(), point.getY(), 0, 0);
+                view = view == null ? dot : view.createUnion(dot);
+            }
+        }
+        return view;
     }
 
     Point2D point(GeoPlace place) {

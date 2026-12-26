@@ -1,5 +1,6 @@
 package jquanta.common.maps;
 
+import jquanta.common.charts.Slider;
 import org.djunits.quantity.Length;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledIf;
@@ -32,6 +33,8 @@ import javax.swing.Icon;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JFrame;
+import javax.swing.JScrollPane;
+import javax.swing.JSlider;
 import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
 
@@ -213,6 +216,56 @@ public class SimpleMapTest {
         assertEquals(white, place.getRGB(5, 1), "a place is round");
     }
 
+    /** Moves the slider in the window, and looks at the map and the panel next to it. */
+    @Test
+    @DisabledIf("java.awt.GraphicsEnvironment#isHeadless")
+    public void testASliderChangesTheGridAndTheInformation(@TempDir Path folder) throws Exception {
+        SimpleMap map = new SimpleMap("");
+        Slider sea = map.addSlider("Sea", 0, 10, 0, "m");
+        ColorScale scale = ColorScale.of(0, 10, "m");
+        map.addGrid("Water", () -> GeoGrid.of(new GeoBounds(0, 0, 1, 1), new double[][] {{sea.value()}}), scale);
+        map.addInfo("Sea", () -> "It is now " + Math.round(sea.value()) + " m high. ".repeat((int) sea.value() + 1));
+        SwingUtilities.invokeAndWait(() -> {
+            JFrame window = map.window(new MapboxToken("", ""), folder);
+            Container content = window.getContentPane();
+            MapPanel panel = (MapPanel) content.getComponent(0);
+            Container information = (Container) ((JScrollPane) content.getComponent(1)).getViewport().getView();
+            JTextArea text = (JTextArea) information.getComponent(2);
+            assertEquals("It is now 0 m high. ", text.getText());
+            int height = text.getPreferredSize().height;
+            int before = middle(panel);
+            JSlider slider = (JSlider) ((Container) ((Container) content.getComponent(2)).getComponent(0)).getComponent(0);
+            slider.setValue(slider.getMaximum());
+            assertTrue(text.getText().startsWith("It is now 10 m high."));
+            assertTrue(text.getPreferredSize().height > 3 * height, "a longer text gets more lines");
+            assertFalse(close(before, middle(panel)));
+            window.dispose();
+        });
+    }
+
+    private static int middle(MapPanel panel) {
+        BufferedImage image = new BufferedImage(panel.getWidth(), panel.getHeight(), BufferedImage.TYPE_INT_RGB);
+        panel.paint(image.createGraphics());
+        return image.getRGB(panel.getWidth() / 2 + 30, panel.getHeight() / 2 + 30);
+    }
+
+    @Test
+    public void testAGridCanNotMove() {
+        List<GeoGrid> grids = new ArrayList<>(List.of(GeoGrid.of(new GeoBounds(0, 0, 1, 1), new double[1][1]),
+                GeoGrid.of(new GeoBounds(0, 0, 1, 1), new double[1][1]), GeoGrid.of(new GeoBounds(0, 0, 1, 2), new double[1][1])));
+        GridPainter painter = new GridPainter(grids::removeFirst, ColorScale.of(0, 1, ""));
+        painter.refresh();
+        assertThrows(IllegalArgumentException.class, painter::refresh);
+    }
+
+    @Test
+    public void testNoMoreThanTwoSliders() {
+        SimpleMap map = new SimpleMap("");
+        map.addSlider("one", 0, 1, 0, "");
+        map.addSlider("two", 0, 1, 0, "");
+        assertThrows(IllegalStateException.class, () -> map.addSlider("three", 0, 1, 0, ""));
+    }
+
     /** The window is never shown. But once it is made, the map can't change anymore. */
     @Test
     @DisabledIf("java.awt.GraphicsEnvironment#isHeadless")
@@ -225,6 +278,7 @@ public class SimpleMapTest {
                 () -> map.addPlace("place", new GeoPlace(0, 10)), () -> map.addInfo("Length", "22.2 km"),
                 () -> map.addArea("area", GeoPolygon.circle(new GeoPlace(0, 10), new Length(1, Length.Unit.km))),
                 () -> map.addGrid("grid", GeoGrid.of(new GeoBounds(0, 0, 1, 1), new double[1][1]), ColorScale.of(0, 1, "")),
+                () -> map.addInfo("Length", () -> "22.2 km"), () -> map.addSlider("Sea", 0, 1, 0, "m"),
                 () -> map.addSource("© CBS", "https://www.cbs.nl"))) {
             IllegalStateException refusal = assertThrows(IllegalStateException.class, change);
             assertEquals("This map is shown already, so it can't change anymore. Add everything before show().",

@@ -16,7 +16,8 @@ public class ProjectedShapesTest {
     private static final List<MapProjection> PROJECTIONS = List.of(
             new MapProjection.Mercator(), new MapProjection.EqualArea(), new MapProjection.Equirectangular(),
             new MapProjection.AzimuthalEquidistant(AMSTERDAM), new MapProjection.AzimuthalEquidistant(new GeoPlace(90, 0)),
-            new MapProjection.AzimuthalEquidistant(new GeoPlace(-20, 170)));
+            new MapProjection.AzimuthalEquidistant(new GeoPlace(-20, 170)), new MapProjection.AzimuthalEqualArea(AMSTERDAM),
+            new MapProjection.AzimuthalEqualArea(new GeoPlace(-20, 170)));
 
     /** Around the South Pole, with a bay: there, the coast turns back to the west. It starts right next to the bay. */
     private static final GeoPolygon SOUTH = GeoPolygon.of(new GeoPlace(-65, -58), new GeoPlace(-75, -70), new GeoPlace(-78, -40),
