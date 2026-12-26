@@ -199,7 +199,7 @@ public final class SimpleMap {
             window.add(InfoPanel.withScrollBar(information), BorderLayout.EAST);
         }
         if (!sliders.isEmpty()) {
-            JPanel controls = new JPanel(new FlowLayout(FlowLayout.CENTER, 24, 8));
+            JPanel controls = new JPanel(new WrappingRow(FlowLayout.CENTER, 24, 8));
             for (Slider slider : sliders) {
                 controls.add(slider.createControl());
                 slider.whenChanged(() -> {

@@ -431,7 +431,7 @@ public final class MapAnimation {
             JButton again = new JButton("Again");
             again.setFocusable(false);
             again.addActionListener(click -> play());
-            JPanel controls = new JPanel(new FlowLayout(FlowLayout.CENTER, 12, 6));
+            JPanel controls = new JPanel(new WrappingRow(FlowLayout.CENTER, 12, 6));
             controls.add(clock);
             controls.add(again);
             controls.add(pause);

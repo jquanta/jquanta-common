@@ -19,9 +19,13 @@ class WorldPanel extends JPanel {
     private static final Color COAST = new Color(0x8F8B78);
     private static final Color DEGREES = new Color(0x5B, 0x7B, 0x92, 90);
     private static final int BORDER = 16;
+    private static final int WIDTH = 1000;
+    private static final int MAP_HEIGHT = 700;
 
     final View map = new View();
-    final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.CENTER, 6, 8));
+    final JPanel buttons = new JPanel(new WrappingRow(FlowLayout.CENTER, 6, 8));
+    final JPanel legend;
+    private final JPanel links = new JPanel(new WrappingRow(FlowLayout.RIGHT, 10, 8));
     private final Map<String, MapProjection> projections;
     private final GeoBounds view;
     private final GeoPolygon land;
@@ -31,7 +35,7 @@ class WorldPanel extends JPanel {
     /// @param view  the part of the Earth that you see, or null for all of it
     WorldPanel(Map<String, MapProjection> projections, String start, GeoBounds view, GeoPolygon land,
             List<Function<ProjectedShapes, MapView.Layer>> items, List<MapSource.Link> sources) {
-        super(new BorderLayout());
+        super(null);
         this.projections = projections;
         this.view = view;
         this.land = land;
@@ -46,24 +50,71 @@ class WorldPanel extends JPanel {
             buttons.add(button);
         }
         choose(start);
-        map.setPreferredSize(new Dimension(1000, 700));
 
-        JPanel legend = MapPanel.legend(map.layers);
-        legend.setLayout(new GridLayout(0, 3, 20, 0));
-        JPanel links = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 8));
+        legend = MapPanel.legend(map.layers);
+        legend.setLayout(new Columns());
         links.setOpaque(false);
         for (MapSource.Link source : sources) {
             links.add(MapPanel.link(source.text(), () -> MapPanel.open(source.address(),
                     address -> JOptionPane.showMessageDialog(this, "Look at " + address))));
         }
-        JPanel bottom = new JPanel(new BorderLayout());
-        bottom.setBackground(Color.WHITE);
-        bottom.add(legend, BorderLayout.WEST);
+        for (JComponent part : List.of(buttons, map, legend, links)) {
+            add(part);
+        }
+        setPreferredSize(new Dimension(WIDTH,
+                MAP_HEIGHT + height(buttons, WIDTH) + height(legend, WIDTH) + height(links, WIDTH)));
+    }
+
+    /// The buttons at the top, and the legend and the thanks at the bottom, as high as they need to be. The map gets the rest.
+    @Override
+    public void doLayout() {
+        int width = getWidth();
+        int top = height(buttons, width);
+        int legendHeight = height(legend, width);
         // On their own line, so a long name never hides a part of the legend
-        bottom.add(links, BorderLayout.SOUTH);
-        add(buttons, BorderLayout.NORTH);
-        add(map);
-        add(bottom, BorderLayout.SOUTH);
+        int linksTop = getHeight() - height(links, width);
+        buttons.setBounds(0, 0, width, top);
+        links.setBounds(0, linksTop, width, getHeight() - linksTop);
+        legend.setBounds(0, linksTop - legendHeight, Math.min(width, legend.getPreferredSize().width), legendHeight);
+        map.setBounds(0, top, width, Math.max(0, linksTop - legendHeight - top));
+    }
+
+    /// How high this part is if it is this wide.
+    private static int height(JComponent part, int width) {
+        part.setSize(width, part.getHeight());
+        return part.isVisible() ? part.getPreferredSize().height : 0;
+    }
+
+    /// The legend in three columns, or fewer if the window is too narrow.
+    private static final class Columns extends GridLayout {
+
+        private static final int MOST = 3;
+
+        Columns() {
+            super(0, MOST, 20, 0);
+        }
+
+        private void fit(Container legend) {
+            int widest = 1;
+            for (Component name : legend.getComponents()) {
+                widest = Math.max(widest, name.getPreferredSize().width);
+            }
+            Insets border = legend.getInsets();
+            int space = legend.getWidth() - border.left - border.right;
+            setColumns(Math.clamp((space + getHgap()) / (widest + getHgap()), 1, MOST));
+        }
+
+        @Override
+        public Dimension preferredLayoutSize(Container legend) {
+            fit(legend);
+            return super.preferredLayoutSize(legend);
+        }
+
+        @Override
+        public void layoutContainer(Container legend) {
+            fit(legend);
+            super.layoutContainer(legend);
+        }
     }
 
     /// Shows the same world in another projection.
