@@ -2,22 +2,16 @@ package jquanta.common.maps;
 
 import org.djunits.quantity.Length;
 
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
 /// A route over the Earth: a road, a river, a dike or a power line. It is a list of places, with straight lines between them.
 ///
+/// Are your places far apart, such as two airports? Then a straight line on the map is not the shortest way over the round
+/// Earth. Use [GreatCircle#corridor()]: it makes a route with many places along the shortest way.
+///
 /// @param places at least two places, in the right order
 public record GeoCorridor(List<GeoPlace> places) {
-
-    /// Excel and Notepad on Windows put this invisible letter at the start of a file in UTF-8.
-    private static final String BYTE_ORDER_MARK = "\uFEFF";
 
     /// Makes the route. Changing the list afterwards does not change the route.
     ///
@@ -45,40 +39,10 @@ public record GeoCorridor(List<GeoPlace> places) {
     ///
     /// @param name the name of the file, such as "/corridors/utrecht-amersfoort.csv"
     public static GeoCorridor fromResource(String name) {
-        String path = name.startsWith("/") ? name : "/" + name;
-        InputStream file = GeoCorridor.class.getResourceAsStream(path);
-        if (file == null) {
-            throw new IllegalArgumentException("There is no file " + path + ". Is it in src/main/resources" + path + "?");
-        }
         List<GeoPlace> places = new ArrayList<>();
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(file, StandardCharsets.UTF_8))) {
-            int number = 0;
-            for (String line = reader.readLine(); line != null; line = reader.readLine()) {
-                number++;
-                if (number == 1 && line.startsWith(BYTE_ORDER_MARK)) {
-                    line = line.substring(1);
-                }
-                if (!line.isBlank() && !line.strip().startsWith("#")) {
-                    places.add(place(line, number, path));
-                }
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException("Can't read " + path, e);
-        }
+        PlaceFile file = new PlaceFile(name);
+        file.forEachLine((line, number) -> places.add(file.place(line, number)));
         return new GeoCorridor(places);
-    }
-
-    private static GeoPlace place(String line, int number, String path) {
-        String[] parts = line.split(",", -1);
-        try {
-            if (parts.length == 2) {
-                return new GeoPlace(Double.parseDouble(parts[0].strip()), Double.parseDouble(parts[1].strip()));
-            }
-        } catch (IllegalArgumentException e) {
-            // Not a number, or a place that doesn't exist: the message below helps with both
-        }
-        throw new IllegalArgumentException("Line " + number + " of " + path + " is not a place: \"" + line.strip()
-                + "\". Write the latitude and the longitude, such as 52.09, 5.12");
     }
 
     /// The length of the whole route.
@@ -106,18 +70,13 @@ public record GeoCorridor(List<GeoPlace> places) {
     private static double distance(GeoPlace origin, GeoPlace from, GeoPlace to) {
         // Closer to the poles, one degree to the east is a shorter distance
         double width = Math.cos(Math.toRadians(origin.latitude()));
-        double x = degreesEast(origin, from) * width;
+        double x = origin.degreesEastTo(from) * width;
         double y = from.latitude() - origin.latitude();
-        double dx = degreesEast(from, to) * width;
+        double dx = from.degreesEastTo(to) * width;
         double dy = to.latitude() - from.latitude();
         double lengthSquared = dx * dx + dy * dy;
         // How far along the line the nearest point is: 0 is the beginning, and 1 is the end
         double along = lengthSquared == 0 ? 0 : Math.clamp(-(x * dx + y * dy) / lengthSquared, 0, 1);
         return Math.toRadians(Math.hypot(x + along * dx, y + along * dy)) * Mercator.EARTH_RADIUS;
-    }
-
-    /// The short way around the Earth, also when that crosses the line between 180 and -180 degrees.
-    private static double degreesEast(GeoPlace from, GeoPlace to) {
-        return Math.IEEEremainder(to.longitude() - from.longitude(), 360);
     }
 }

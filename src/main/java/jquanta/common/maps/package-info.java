@@ -5,4 +5,8 @@
 ///
 /// [MapAnimation] shows things that move on the map: a ship along its positions, a boat that follows a formula, or a
 /// ring that grows, such as the waves of an earthquake.
+///
+/// Calculate on the round Earth with a [GreatCircle], the shortest way, a [RhumbLine], the way with one compass course, and a
+/// [GeoPolygon], an area. A [MapProjection] makes the round Earth flat. [Coordinates] reads and writes degrees, minutes and
+/// seconds, and [DutchGrid] is the grid of the Netherlands.
 package jquanta.common.maps;

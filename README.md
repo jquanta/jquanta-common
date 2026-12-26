@@ -47,8 +47,15 @@ map.show();
 | `GeoCorridor` | A route on the Earth: how long is it, and how far away is a place? |
 | `GeoPlace` | One place on the Earth, with its latitude and longitude |
 | `MapAnimation` | Things that move on a map: a ship, a plane, or the waves of an earthquake. `MapAnimationExample` shows it |
+| `GreatCircle` | The shortest way over the round Earth: its length, its compass course, and the places on the way |
+| `RhumbLine` | The way that keeps one compass course. On a map of Mercator it is a straight line |
+| `GeoPolygon` | An area on the Earth, with holes and islands: how large is it, and is a place in it? |
+| `GeoBounds` | The smallest box around places |
+| `MapProjection` | Four ways to make the round Earth flat, and how much each one stretches |
+| `Coordinates` | Writes and reads 52° 5' 26.5" N, 5° 7' 17.0" E |
+| `DutchGrid` | A place in the grid of the Netherlands, in meters |
 
-They are in the package `jquanta.common.maps`, since version 0.2.0. `MapExample`, between the tests, is the program above. Run it from your editor, or with:
+They are in the package `jquanta.common.maps`, since version 0.2.0. The last seven are new in version 0.6.0. `MapExample`, between the tests, is the program above. Run it from your editor, or with:
 
 ```
 mvn test-compile exec:java -Dexec.classpathScope=test \
