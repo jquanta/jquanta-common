@@ -69,6 +69,14 @@ final class Engraver {
     private static final double TEMPO_ROOM = 2.2;
     /// Between a hold sign and what is below it.
     private static final double BEFORE_HOLD = 0.5;
+    /// From the lowest line of the staff to the base line of the letters for soft and loud, if there are no low notes.
+    private static final double LOUDNESS_BELOW = 3;
+    private static final double BETWEEN_SIGNS = 0.8;
+    private static final double SHORTEST_LONG_SIGN = 2;
+    private static final double LONG_SIGN_HEIGHT = 1.7;
+    /// The middle of a long sign is as high as the middle of the letters.
+    private static final double LONG_SIGN_MIDDLE = -0.55;
+    private static final double LONG_SIGN_LINE = 0.16;
     /// A last line with a few bars doesn't get stretched over the whole width.
     private static final double MOST_STRETCH = 1.6;
 
@@ -93,6 +101,10 @@ final class Engraver {
 
         /// The place of this moment. Between two notes, it is between their places.
         double x(double tick) {
+            return place(where, tick);
+        }
+
+        private static double place(NavigableMap<Integer, Double> where, double tick) {
             Map.Entry<Integer, Double> before = where.floorEntry((int) Math.floor(tick));
             Map.Entry<Integer, Double> after = where.higherEntry((int) Math.floor(tick));
             if (before == null) {
@@ -113,6 +125,24 @@ final class Engraver {
     record Words(int start, String text) {
     }
 
+    /// A letter sign below a staff, such as *pp*. With a start before its end, a long sign leads to it.
+    ///
+    /// @param start  where the music starts to get louder or softer. Without a long sign, this is the end
+    /// @param end    where the letters are
+    /// @param louder does it get louder? Then the long sign opens. Otherwise, it closes
+    record LoudnessSign(int start, int end, Loudness to, boolean louder) {
+
+        boolean isLong() {
+            return start < end;
+        }
+
+        /// How far the long sign is open at this moment, from 0 to 1.
+        double open(double tick) {
+            double part = (tick - start) / (end - start);
+            return louder ? part : 1 - part;
+        }
+    }
+
     private final List<Clef> clefs;
     private final List<String> names;
     private final Meter meter;
@@ -120,31 +150,46 @@ final class Engraver {
     private final List<Words> words;
     /// How much room the words at a moment need.
     private final Map<Integer, Double> wordRoom = new HashMap<>();
+    /// The signs below every staff.
+    private final List<List<LoudnessSign>> loudness;
+    /// How much room the letters at a moment need, and the long sign after them.
+    private final Map<Integer, Double> loudnessRoom = new HashMap<>();
     /// The music is over at the end. Otherwise, this is only a part of it.
     private final boolean ends;
     private final double width;
+    /// Where the music is over.
+    private int lastTick;
     /// The marks of every staff in the line that we work on now.
     private List<List<Mark>> staves;
 
-    private Engraver(List<Clef> clefs, List<String> names, Meter meter, KeySignature key, List<Words> words, boolean ends,
-            double width) {
+    private Engraver(List<Clef> clefs, List<String> names, Meter meter, KeySignature key, List<Words> words,
+            List<List<LoudnessSign>> loudness, boolean ends, double width) {
         this.clefs = clefs;
         this.names = names;
         this.meter = meter;
         this.key = key;
         this.words = words;
+        this.loudness = loudness;
         this.ends = ends;
         this.width = width;
         for (Words word : words) {
             wordRoom.merge(word.start, text(word.text, TEXT_SIZE, Font.BOLD).getBounds2D().getMaxX() + BETWEEN_WORDS, Double::sum);
+        }
+        for (List<LoudnessSign> signs : loudness) {
+            Map<Integer, Double> room = new HashMap<>();
+            for (LoudnessSign sign : signs) {
+                room.merge(sign.end, MusicFont.width(sign.to.glyph()) + BETWEEN_SIGNS, Math::max);
+            }
+            signs.stream().filter(LoudnessSign::isLong).forEach(sign -> room.merge(sign.start, SHORTEST_LONG_SIGN, Double::sum));
+            room.forEach((moment, needed) -> loudnessRoom.merge(moment, needed, Math::max));
         }
     }
 
     /// @param tempo how many quarter notes there are in a minute, such as "120"
     /// @param ends  is the music over at the end? Then the last bar line is a thick one
     static Page page(String title, String tempo, List<Bar> bars, List<Clef> clefs, List<String> names, Meter meter,
-            KeySignature key, List<Words> words, boolean ends, double width) {
-        Engraver engraver = new Engraver(clefs, names, meter, key, words, ends, width);
+            KeySignature key, List<Words> words, List<List<LoudnessSign>> loudness, boolean ends, double width) {
+        Engraver engraver = new Engraver(clefs, names, meter, key, words, loudness, ends, width);
         return engraver.page(title, tempo, bars);
     }
 
@@ -160,6 +205,7 @@ final class Engraver {
         y += TEMPO_ROOM;
         drawTempo(marks, tempo, left(0), y - 0.3);
         List<List<Bar>> rows = breakIntoLines(bars);
+        lastTick = bars.getLast().end();
         for (int row = 0; row < rows.size(); row++) {
             for (Bar bar : rows.get(row)) {
                 for (Item item : bar.items()) {
@@ -233,10 +279,13 @@ final class Engraver {
         TreeSet<Integer> all = new TreeSet<>(Bars.moments(bar));
         // Words get their own place too, for example when the chord changes during a long note
         wordRoom.keySet().stream().filter(start -> start >= bar.start() && start < bar.end()).forEach(all::add);
+        loudnessRoom.keySet().stream().filter(start -> start >= bar.start() && start < bar.end()).forEach(all::add);
         List<Integer> moments = List.copyOf(all);
         double x = from + AFTER_BAR_LINE;
         // Where the last words end
         double free = 0;
+        // Where the last letters below a staff end
+        double freeBelow = 0;
         for (int i = 0; i < moments.size(); i++) {
             int now = moments.get(i);
             int next = i + 1 < moments.size() ? moments.get(i + 1) : bar.end();
@@ -247,13 +296,17 @@ final class Engraver {
                 x = Math.max(x, free);
                 free = x + wordRoom.get(now);
             }
+            if (loudnessRoom.containsKey(now)) {
+                x = Math.max(x, freeBelow);
+                freeBelow = x + loudnessRoom.get(now);
+            }
             if (where != null) {
                 where.put(now, x);
             }
             double needed = rightOf(bar, now) + 0.45 + (i + 1 < moments.size() ? leftOf(bar, next) : 0);
             x += Math.max(needed, air(next - now) * stretch);
         }
-        return Math.max(x + BEFORE_BAR_LINE, free - AFTER_BAR_LINE);
+        return Math.max(x + BEFORE_BAR_LINE, Math.max(free, freeBelow) - AFTER_BAR_LINE);
     }
 
     /// A note that is twice as long gets more room, but not twice as much.
@@ -357,6 +410,7 @@ final class Engraver {
                 }
             }
             drawHolds(staves.getLast(), bars, staff);
+            drawLoudness(staff, where);
         }
         drawWords(bars, where);
         return putTogether(bars, row, last && ends, top, left, end, barLines, where);
@@ -555,6 +609,72 @@ final class Engraver {
             Shape shape = MusicFont.shape(above ? MusicFont.HOLD_ABOVE : MusicFont.HOLD_BELOW, x, y);
             marks.add(item.isRest() ? sign(shape) : note(shape, item));
         }
+    }
+
+    /// The letters and the long signs of a staff are all at the same height, below everything else.
+    private void drawLoudness(int staff, NavigableMap<Integer, Double> where) {
+        List<Mark> marks = staves.get(staff);
+        List<LoudnessSign> signs = new ArrayList<>(loudness.get(staff));
+        if (isPiano() && staff == 1) {
+            // Between the two staves, one sign is for both hands
+            signs.removeAll(loudness.getFirst());
+        }
+        int from = where.firstKey();
+        int to = where.lastKey();
+        List<Shape> found = new ArrayList<>();
+        // The room that the letters take, by their moment
+        Map<Integer, Rectangle2D> letters = new HashMap<>();
+        for (int i = 0; i < signs.size(); i++) {
+            LoudnessSign sign = signs.get(i);
+            // At the end of the paper, the music is over. At the end of another line, the letters are on the next one
+            boolean here = sign.end >= from && (sign.end < to || sign.end == to && to == lastTick);
+            boolean again = i + 1 < signs.size() && !signs.get(i + 1).isLong() && signs.get(i + 1).end == sign.end;
+            if (here && !again) {
+                Rectangle2D size = MusicFont.shape(sign.to.glyph()).getBounds2D();
+                double x = sign.end == to ? where.get(to) - size.getMaxX() - 0.3 - (ends ? END_ROOM : 0)
+                        : where.get(sign.end) + HEAD / 2 - size.getCenterX();
+                Shape shape = MusicFont.shape(sign.to.glyph(), x, 0);
+                found.add(shape);
+                letters.put(sign.end, shape.getBounds2D());
+            }
+        }
+        for (LoudnessSign sign : signs) {
+            if (sign.isLong() && sign.start < to && sign.end > from) {
+                found.add(longSign(sign, where, letters));
+            }
+        }
+        double y = STAFF_HEIGHT + LOUDNESS_BELOW;
+        for (Shape shape : found) {
+            Rectangle2D size = shape.getBounds2D();
+            for (Mark mark : marks) {
+                Rectangle2D place = mark.shape.getBounds2D();
+                if (place.getMaxX() > size.getMinX() - 0.2 && place.getMinX() < size.getMaxX() + 0.2) {
+                    y = Math.max(y, place.getMaxY() + 0.6 - size.getMinY());
+                }
+            }
+        }
+        for (Shape shape : found) {
+            marks.add(sign(shape).moved(0, y));
+        }
+    }
+
+    /// Two lines that open or close, around the middle of the letters. On the next line of music, they go on as wide as they
+    /// were.
+    private static Shape longSign(LoudnessSign sign, NavigableMap<Integer, Double> where, Map<Integer, Rectangle2D> letters) {
+        int from = Math.max(sign.start, where.firstKey());
+        int to = Math.min(sign.end, where.lastKey());
+        double left = letters.containsKey(from) ? letters.get(from).getMaxX() + 0.4 : Line.place(where, from);
+        double right = letters.containsKey(to) ? letters.get(to).getMinX() - 0.4 : Line.place(where, to) - 0.4;
+        double open = sign.open(from) * LONG_SIGN_HEIGHT / 2;
+        double openAtEnd = sign.open(to) * LONG_SIGN_HEIGHT / 2;
+        Path2D lines = new Path2D.Double();
+        for (int side : new int[] {-1, 1}) {
+            double y1 = LONG_SIGN_MIDDLE + side * open;
+            double y2 = LONG_SIGN_MIDDLE + side * openAtEnd;
+            double half = LONG_SIGN_LINE / 2;
+            lines.append(polygon(left, y1 - half, right, y2 - half, right, y2 + half, left, y1 + half), false);
+        }
+        return lines;
     }
 
     private static void drawRest(List<Mark> marks, Item item) {

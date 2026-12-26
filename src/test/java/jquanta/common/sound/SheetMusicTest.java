@@ -11,6 +11,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
+import javax.sound.midi.InvalidMidiDataException;
+import javax.sound.midi.ShortMessage;
 import jquanta.common.sound.Bars.Bar;
 import jquanta.common.sound.Bars.Head;
 import jquanta.common.sound.Bars.Item;
@@ -514,6 +517,177 @@ public class SheetMusicTest {
         staff.hold();
         assertTrue(lowNote >= withOne);
         assertTrue(music.page(WIDTH).lines().getFirst().bottom() > lowNote, "The second sign is below the low note");
+    }
+
+    // Loud and soft
+
+    private static final String NOTES = "C4 D4 E4 F4 G4 A4 B4 C5";
+
+    /// How hard the keys are pressed, note by note.
+    private static List<Integer> loudness(SheetMusic music) {
+        try {
+            var track = music.sound(Instrument.PIANO).sequence().getTracks()[0];
+            return IntStream.range(0, track.size()).mapToObj(i -> track.get(i).getMessage())
+                    .filter(message -> message instanceof ShortMessage on && on.getCommand() == ShortMessage.NOTE_ON)
+                    .map(message -> ((ShortMessage) message).getData2()).toList();
+        } catch (InvalidMidiDataException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void addNotes(SheetMusic music) {
+        for (String note : NOTES.split(" ")) {
+            music.add(1, note);
+        }
+    }
+
+    @Test
+    public void testWithoutSignsTheMusicIsMediumLoud() {
+        SheetMusic music = new SheetMusic("Loud and soft", 100);
+        addNotes(music);
+        assertEquals(java.util.Collections.nCopies(8, 80), loudness(music));
+    }
+
+    @Test
+    public void testTheMusicGetsLouder() {
+        SheetMusic music = new SheetMusic("Loud and soft", 100);
+        music.setLoudness(Loudness.SOFT);
+        music.changeLoudness(4, Loudness.VERY_LOUD);
+        addNotes(music);
+        // From 49 to 112 in 4 steps
+        assertEquals(List.of(49, 65, 81, 96, 112, 112, 112, 112), loudness(music));
+    }
+
+    @Test
+    public void testTheMusicGetsSofterAndStopsSuddenly() {
+        SheetMusic music = new SheetMusic("Loud and soft", 100);
+        SheetMusic.Staff staff = music.addStaff(Clef.TREBLE);
+        // Not in order: that doesn't matter
+        staff.setLoudnessAt(6, Loudness.VERY_LOUD);
+        staff.changeLoudnessAt(2, 4, Loudness.VERY_SOFT);
+        addNotes(music);
+        assertEquals(List.of(80, 80, 80, 68, 57, 45, 112, 112), loudness(music));
+        assertEquals(List.of("ff"), letters(music, Loudness.VERY_LOUD));
+        assertEquals(List.of(), letters(music, Loudness.VERY_SOFT), "At the same moment, only the last letters count");
+    }
+
+    @Test
+    public void testOneStaffIsLouderThanTheOther() {
+        SheetMusic music = new SheetMusic("Loud and soft", 100);
+        SheetMusic.Staff right = music.addStaff(Clef.TREBLE);
+        SheetMusic.Staff left = music.addStaff(Clef.BASS);
+        right.setLoudness(Loudness.LOUD);
+        right.add(1, "C5");
+        left.add(1, "C3");
+        assertEquals(List.of(96, 80), loudness(music));
+    }
+
+    @Test
+    public void testAHoldDoesNotMoveTheLoudness() {
+        SheetMusic music = new SheetMusic("Loud and soft", 100);
+        music.setLoudness(Loudness.SOFT);
+        music.add(2, "C4");
+        music.hold();
+        music.setLoudness(Loudness.LOUD);
+        music.add(1, "D4");
+        assertEquals(List.of(49, 96), loudness(music));
+    }
+
+    @Test
+    public void testWrongLoudness() {
+        SheetMusic music = new SheetMusic("Loud and soft", 100);
+        assertThrows(IllegalArgumentException.class, () -> music.setLoudness(null));
+        assertThrows(IllegalArgumentException.class, () -> music.changeLoudness(2, null));
+        assertThrows(IllegalArgumentException.class, () -> music.changeLoudness(0, Loudness.LOUD));
+        addNotes(music);
+        SheetMusic.Staff staff = music.addStaff(Clef.BASS);
+        assertThrows(IllegalStateException.class, () -> music.setLoudness(Loudness.LOUD), "Which staff?");
+        assertThrows(IllegalArgumentException.class, () -> staff.setLoudnessAt(-1, Loudness.LOUD));
+        staff.changeLoudnessAt(0, 4, Loudness.LOUD);
+        music.page(WIDTH);
+        staff.changeLoudnessAt(2, 4, Loudness.SOFT);
+        String message = assertThrows(IllegalArgumentException.class, () -> music.page(WIDTH)).getMessage();
+        assertTrue(message.contains("from beat 0.0 to beat 4.0"), message);
+        SheetMusic same = new SheetMusic("Loud and soft", 100);
+        same.changeLoudness(4, Loudness.MEDIUM_LOUD);
+        addNotes(same);
+        message = assertThrows(IllegalArgumentException.class, () -> same.page(WIDTH)).getMessage();
+        assertTrue(message.contains("MEDIUM_LOUD already"), message);
+        assertThrows(IllegalArgumentException.class, () -> Loudness.of("loud"));
+        assertSame(Loudness.VERY_SOFT, Loudness.of("pp"));
+    }
+
+    /// The signs of this loudness on all pages.
+    private static List<String> letters(SheetMusic music, Loudness loudness) {
+        Rectangle2D size = MusicFont.shape(loudness.glyph()).getBounds2D();
+        return music.page(WIDTH).lines().stream().flatMap(line -> line.marks().stream()).map(mark -> mark.shape().getBounds2D())
+                .filter(place -> Math.abs(place.getWidth() - size.getWidth()) < 1e-3
+                        && Math.abs(place.getHeight() - size.getHeight()) < 1e-3)
+                .map(place -> loudness.sign()).toList();
+    }
+
+    @Test
+    public void testForAPianoOneSignIsForBothHands() {
+        SheetMusic music = new SheetMusic("Loud and soft", 100);
+        SheetMusic.Staff right = music.addStaff(Clef.TREBLE);
+        SheetMusic.Staff left = music.addStaff(Clef.BASS);
+        right.setLoudness(Loudness.SOFT);
+        left.setLoudness(Loudness.SOFT);
+        right.add(4, "C5");
+        left.add(4, "C3");
+        assertEquals(List.of("p"), letters(music, Loudness.SOFT));
+        SheetMusic two = new SheetMusic("Loud and soft", 100);
+        for (String name : List.of("Violin", "Cello")) {
+            SheetMusic.Staff staff = two.addStaff(name, Clef.TREBLE);
+            staff.setLoudness(Loudness.SOFT);
+            staff.add(4, "C5");
+        }
+        assertEquals(List.of("p", "p"), letters(two, Loudness.SOFT));
+    }
+
+    /// Low notes, short notes and long signs that continue on the next line: the signs touch nothing.
+    @Test
+    public void testTheSignsForLoudAndSoftTouchNothing() {
+        SheetMusic music = new SheetMusic("Loud and soft", 100);
+        SheetMusic.Staff staff = music.addStaff("Violin", Clef.TREBLE);
+        SheetMusic.Staff low = music.addStaff("Cello", Clef.BASS);
+        Loudness[] all = Loudness.values();
+        for (int i = 0; i < 24; i++) {
+            staff.setLoudness(all[i % 6]);
+            staff.changeLoudness(i % 5 + 0.5, all[(i + 1) % 6]);
+            low.setLoudness(all[(i + 3) % 6]);
+            staff.add(0.5, 55 + i % 7);
+            staff.add(i % 5 + 0.5, 72 - i % 3);
+            low.add(i % 5 + 1, 36 + i);
+        }
+        for (double width : new double[] {60, WIDTH, 250}) {
+            for (Engraver.Line line : music.page(width).lines()) {
+                List<Rectangle2D> signs = new ArrayList<>();
+                List<Rectangle2D> notes = new ArrayList<>();
+                for (Engraver.Mark mark : line.marks()) {
+                    Rectangle2D place = mark.shape().getBounds2D();
+                    if (isLoudness(place)) {
+                        signs.add(place);
+                    } else if (mark.end() > 0) {
+                        notes.add(place);
+                    }
+                }
+                assertFalse(signs.isEmpty());
+                for (Rectangle2D sign : signs) {
+                    assertTrue(sign.getMaxX() <= width && sign.getMaxY() <= line.bottom() + 1e-6, width + " " + sign);
+                    assertTrue(notes.stream().noneMatch(sign::intersects), width + ": " + sign + " touches a note");
+                    for (Rectangle2D other : signs) {
+                        assertTrue(other == sign || !other.intersects(sign), width + ": " + sign + " touches " + other);
+                    }
+                }
+            }
+        }
+    }
+
+    private static boolean isLoudness(Rectangle2D place) {
+        return Stream.of(Loudness.values()).map(loudness -> MusicFont.shape(loudness.glyph()).getBounds2D())
+                .anyMatch(size -> Math.abs(place.getWidth() - size.getWidth()) < 1e-3
+                        && Math.abs(place.getHeight() - size.getHeight()) < 1e-3);
     }
 
     private static List<Engraver.Mark> marks(SheetMusic music) {

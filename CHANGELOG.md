@@ -10,6 +10,7 @@ Not released yet.
 
 - `SheetMusic.panel(...)`: the music on paper without sound, for a window of your own. It follows the beat of something else that plays, such as an animation.
 - `SheetMusic.drawKey(...)`: the sharps or flats of a key on a short staff, in a picture of your own.
+- Loud and soft: `setLoudness(...)` in `SimpleSound` and `SheetMusic`, with six steps from `Loudness.VERY_SOFT` to `Loudness.VERY_LOUD`. In `SheetMusic`, `changeLoudness(...)` lets the music get louder or softer little by little. You see it below the staff, the way musicians write it, and you hear it.
 
 ## 0.5.0 (25 December 2026)
 

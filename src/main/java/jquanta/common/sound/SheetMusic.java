@@ -14,6 +14,7 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.geom.AffineTransform;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -50,6 +51,9 @@ import javax.swing.WindowConstants;
 /// One beat is always a quarter note. You don't have to think about bar lines, beams, stems, rests and ties: they come by
 /// themselves. While the music plays, the notes that you hear are red.
 ///
+/// Music can be soft or loud, and get louder little by little. See [#setLoudness(Loudness)] and
+/// [#changeLoudness(double, Loudness)].
+///
 /// Music for two hands, or for more instruments, has more than one staff. Add them with [#addStaff(Clef)].
 public final class SheetMusic {
 
@@ -78,6 +82,19 @@ public final class SheetMusic {
     }
 
     private record Colored(double start, double beats, Color color) {
+    }
+
+    /// From here on, the music is this loud. With beats, it gets there little by little.
+    private record LoudnessChange(double start, double beats, Loudness to) {
+
+        double end() {
+            return start + beats;
+        }
+
+        /// How loud it is at a beat after the start, if it was this loud before.
+        double number(double before, double beat) {
+            return beat >= end() ? to.number() : before + (to.number() - before) * (beat - start) / beats;
+        }
     }
 
     private final String title;
@@ -205,6 +222,33 @@ public final class SheetMusic {
         only().hold();
     }
 
+    /// Chooses how loud the music is from here on, and writes that below the staff. Without it, the music is
+    /// [Loudness#MEDIUM_LOUD]. This is for music with one staff.
+    ///
+    /// ```
+    /// music.setLoudness(Loudness.SOFT);
+    /// music.add(1, "C4");
+    /// ```
+    public void setLoudness(Loudness loudness) {
+        only().setLoudness(loudness);
+    }
+
+    /// Lets the music get louder or softer, little by little, during the next beats. On paper, that is a long sign below the
+    /// staff that opens or closes. Musicians call it a crescendo or a diminuendo. This is for music with one staff.
+    ///
+    /// ```
+    /// music.setLoudness(Loudness.SOFT);
+    /// music.changeLoudness(4, Loudness.LOUD);     // during the next 4 beats
+    /// music.add(1, "C4");
+    /// ```
+    ///
+    /// @param beats how long it takes
+    /// @param to    how loud the music is after that
+    /// @throws IllegalArgumentException if the number of beats is not more than 0
+    public void changeLoudness(double beats, Loudness to) {
+        only().changeLoudness(beats, to);
+    }
+
     private Staff only() {
         notShownYet();
         if (staves.isEmpty()) {
@@ -257,6 +301,7 @@ public final class SheetMusic {
         /// The rest that was added last, or null if there are notes after it.
         private Added rest;
         private final List<Colored> colors = new ArrayList<>();
+        private final List<LoudnessChange> loudness = new ArrayList<>();
         private double end;
 
         private Staff(String name, Clef clef) {
@@ -376,6 +421,94 @@ public final class SheetMusic {
             colors.add(new Colored(start, beats, color));
         }
 
+        /// Chooses how loud this staff is from the next note on, and writes that below it. Without it, the music is
+        /// [Loudness#MEDIUM_LOUD].
+        public void setLoudness(Loudness loudness) {
+            setLoudnessAt(end, loudness);
+        }
+
+        /// Chooses how loud this staff is from a beat that you choose, and writes that below it.
+        ///
+        /// @param start the beat at which it starts. The music starts at beat 0
+        /// @throws IllegalArgumentException if the start is less than 0
+        public void setLoudnessAt(double start, Loudness loudness) {
+            notShownYet();
+            checkStart(start);
+            addLoudness(new LoudnessChange(start, 0, loudness));
+        }
+
+        /// Lets this staff get louder or softer, little by little, during the next beats. On paper, that is a long sign below
+        /// the staff that opens or closes. Musicians call it a crescendo or a diminuendo.
+        ///
+        /// @param beats how long it takes
+        /// @param to    how loud the staff is after that
+        /// @throws IllegalArgumentException if the number of beats is not more than 0
+        public void changeLoudness(double beats, Loudness to) {
+            changeLoudnessAt(end, beats, to);
+        }
+
+        /// Lets this staff get louder or softer, little by little, from a beat that you choose.
+        ///
+        /// @param start the beat at which it starts to change. The music starts at beat 0
+        /// @param beats how long it takes
+        /// @param to    how loud the staff is after that
+        /// @throws IllegalArgumentException if the start is less than 0, or the number of beats is not more than 0
+        public void changeLoudnessAt(double start, double beats, Loudness to) {
+            notShownYet();
+            checkStart(start);
+            if (!(beats > 0 && Double.isFinite(beats))) {
+                throw new IllegalArgumentException("Getting louder or softer takes more than 0 beats, not " + beats + ".");
+            }
+            addLoudness(new LoudnessChange(start, beats, to));
+        }
+
+        private void addLoudness(LoudnessChange change) {
+            if (change.to == null) {
+                throw new IllegalArgumentException("Choose a loudness, such as Loudness.SOFT.");
+            }
+            NoteValue.ticksOf(change.start);
+            NoteValue.ticksOf(change.end());
+            loudness.add(change);
+            // With the same start, the one that was added last comes last. So first soft, and then louder from there
+            loudness.sort(Comparator.comparingDouble(LoudnessChange::start));
+        }
+
+        /// How loud a note is that starts at this beat, from 1 to 127.
+        private int loudness(double beat) {
+            double before = Loudness.MEDIUM_LOUD.number();
+            LoudnessChange last = null;
+            for (LoudnessChange change : loudness) {
+                if (change.start > beat + 1e-6) {
+                    break;
+                }
+                before = last == null ? before : last.number(before, change.start);
+                last = change;
+            }
+            return (int) Math.round(last == null ? before : last.number(before, Math.max(beat, last.start)));
+        }
+
+        /// The signs below this staff.
+        private List<Engraver.LoudnessSign> loudnessSigns() {
+            List<Engraver.LoudnessSign> signs = new ArrayList<>();
+            double before = Loudness.MEDIUM_LOUD.number();
+            LoudnessChange last = null;
+            for (LoudnessChange change : loudness) {
+                if (last != null && change.start < last.end() - 1e-6) {
+                    throw new IllegalArgumentException("The loudness changes from beat " + last.start + " to beat " + last.end()
+                            + ", so another change can't start at beat " + change.start + ".");
+                }
+                before = last == null ? before : last.to.number();
+                if (change.beats > 0 && change.to.number() == before) {
+                    throw new IllegalArgumentException("At beat " + change.start + ", the loudness is " + change.to
+                            + " already, so the music can't get louder or softer to reach it.");
+                }
+                signs.add(new Engraver.LoudnessSign(NoteValue.ticksOf(change.start), NoteValue.ticksOf(change.end()), change.to,
+                        change.to.number() > before));
+                last = change;
+            }
+            return signs;
+        }
+
         private Clef clef() {
             if (clef != null) {
                 return clef;
@@ -454,6 +587,7 @@ public final class SheetMusic {
         for (Staff staff : staves) {
             for (Added added : staff.notes) {
                 double start = toSound(added.start, waits);
+                sound.setLoudness(staff.loudness(added.start));
                 sound.addAt(start, toSound(added.end(), waits) - start, added.names.stream().mapToInt(Name::midi).toArray());
             }
         }
@@ -477,15 +611,16 @@ public final class SheetMusic {
         // Every page writes the notes again, because the engraver puts the places in them
         List<Bars.Bar> bars = Bars.of(used.stream().map(Staff::sounds).toList(), clefs, meter, key, NoteValue.ticksOf(upbeat),
                 (int) Math.round(beats() * NoteValue.QUARTER));
-        return Engraver.page(title, tempo(), bars, clefs, used.stream().map(staff -> staff.name).toList(), meter, key, words, endLine,
-                width);
+        return Engraver.page(title, tempo(), bars, clefs, used.stream().map(staff -> staff.name).toList(), meter, key, words,
+                used.stream().map(Staff::loudnessSigns).toList(), endLine, width);
     }
 
     /// Opens a window with the music, and plays it. If other sheet music plays, it waits until that is over.
     ///
     /// Add everything before this. After it, the music doesn't change anymore, so a change is an [IllegalStateException].
     ///
-    /// @throws IllegalArgumentException if the notes don't fit on paper, for example because a staff needs more than two voices
+    /// @throws IllegalArgumentException if the notes don't fit on paper, for example because a staff needs more than two voices,
+    ///                                  or if two changes of the loudness are at the same time
     public void show() {
         // If something is wrong with the notes, you see it in your own program, and not in the window
         page(WINDOW_WIDTH / SIZE);
@@ -504,7 +639,8 @@ public final class SheetMusic {
     /// Add everything before this. After it, the music doesn't change anymore, so a change is an [IllegalStateException].
     ///
     /// @param beat gives the beat of now on paper, or less than 0 if nothing plays. It is asked many times per second
-    /// @throws IllegalArgumentException if the notes don't fit on paper, for example because a staff needs more than two voices
+    /// @throws IllegalArgumentException if the notes don't fit on paper, for example because a staff needs more than two voices,
+    ///                                  or if two changes of the loudness are at the same time
     public JComponent panel(DoubleSupplier beat) {
         Objects.requireNonNull(beat, "The paper needs to know the beat of now.");
         page(WINDOW_WIDTH / SIZE);

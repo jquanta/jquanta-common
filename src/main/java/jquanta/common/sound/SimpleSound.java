@@ -32,8 +32,7 @@ public final class SimpleSound {
     public static final int HIGHEST_NOTE = 127;
 
     private static final int TICKS_PER_BEAT = 480;
-    /// How hard the keys are pressed, from 1 to 127.
-    private static final int LOUDNESS = 80;
+    private static final int HIGHEST_LOUDNESS = 127;
     private static final int TEMPO_MESSAGE = 0x51;
     /// The last note rings a little longer than it lasts.
     private static final long RINGING_MILLIS = 1200;
@@ -42,6 +41,8 @@ public final class SimpleSound {
     private final double beatsPerMinute;
     private final List<Tone> tones = new ArrayList<>();
     private double end;
+    /// How hard the keys are pressed for the next notes, from 1 to 127.
+    private int loudness = Loudness.MEDIUM_LOUD.number();
 
     private Sequencer sequencer;
     private Thread untilTheEnd;
@@ -50,7 +51,7 @@ public final class SimpleSound {
     private long startNanos;
 
     /// One note, from a beat until some beats later.
-    record Tone(int note, double start, double beats) {
+    record Tone(int note, double start, double beats, int loudness) {
     }
 
     /// Makes a sound without notes.
@@ -67,6 +68,33 @@ public final class SimpleSound {
         }
         this.instrument = instrument;
         this.beatsPerMinute = beatsPerMinute;
+    }
+
+    /// Chooses how loud the notes are that you add after this. Without it, they are [Loudness#MEDIUM_LOUD].
+    ///
+    /// ```
+    /// sound.setLoudness(Loudness.VERY_SOFT);
+    /// sound.add(1, 60);
+    /// sound.setLoudness(Loudness.VERY_LOUD);
+    /// sound.add(1, 60);              // the same note, but loud
+    /// ```
+    public synchronized void setLoudness(Loudness loudness) {
+        if (loudness == null) {
+            throw new IllegalArgumentException("Choose a loudness, such as Loudness.SOFT.");
+        }
+        this.loudness = loudness.number();
+    }
+
+    /// Chooses how loud the notes are that you add after this, in small steps. So music can get louder little by little.
+    ///
+    /// @param loudness from 1, which you almost can't hear, to 127. [Loudness#number()] gives the numbers of soft and loud
+    /// @throws IllegalArgumentException if it is not between 1 and 127
+    public synchronized void setLoudness(int loudness) {
+        if (loudness < 1 || loudness > HIGHEST_LOUDNESS) {
+            throw new IllegalArgumentException("The loudness is a number from 1 to " + HIGHEST_LOUDNESS + ", not " + loudness
+                    + ".");
+        }
+        this.loudness = loudness;
     }
 
     /// Adds notes that sound together, after everything that is there already. With one note, you make a melody. With three
@@ -100,7 +128,7 @@ public final class SimpleSound {
             }
         }
         for (int note : notes) {
-            tones.add(new Tone(note, start, beats));
+            tones.add(new Tone(note, start, beats, loudness));
         }
         end = Math.max(end, start + beats);
     }
@@ -246,7 +274,7 @@ public final class SimpleSound {
             long off = tick(tone.start + tone.beats);
             // One tick earlier, so that the same note can be played again right after it
             off = Math.max(on + 1, off - 1);
-            track.add(new MidiEvent(new ShortMessage(ShortMessage.NOTE_ON, channel, tone.note, LOUDNESS), on));
+            track.add(new MidiEvent(new ShortMessage(ShortMessage.NOTE_ON, channel, tone.note, tone.loudness), on));
             track.add(new MidiEvent(new ShortMessage(ShortMessage.NOTE_OFF, channel, tone.note, 0), off));
         }
         return sequence;

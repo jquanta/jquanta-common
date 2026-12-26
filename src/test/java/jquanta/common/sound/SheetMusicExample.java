@@ -11,6 +11,12 @@ public class SheetMusicExample {
         SheetMusic.Staff right = music.addStaff(Clef.TREBLE);
         SheetMusic.Staff left = music.addStaff(Clef.BASS);
 
+        // Soft at first, and louder during the second line
+        for (SheetMusic.Staff staff : new SheetMusic.Staff[] {right, left}) {
+            staff.setLoudnessAt(0, Loudness.SOFT);
+            staff.changeLoudnessAt(16, 8, Loudness.LOUD);
+        }
+
         for (int line = 0; line < 2; line++) {
             for (String note : "F#4 F#4 G4 A4 A4 G4 F#4 E4 D4 D4 E4 F#4".split(" ")) {
                 right.add(1, note);
