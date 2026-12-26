@@ -59,7 +59,8 @@ class WorldPanel extends JPanel {
         JPanel bottom = new JPanel(new BorderLayout());
         bottom.setBackground(Color.WHITE);
         bottom.add(legend, BorderLayout.WEST);
-        bottom.add(links, BorderLayout.EAST);
+        // On their own line, so a long name never hides a part of the legend
+        bottom.add(links, BorderLayout.SOUTH);
         add(buttons, BorderLayout.NORTH);
         add(map);
         add(bottom, BorderLayout.SOUTH);
