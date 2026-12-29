@@ -142,4 +142,19 @@ public class ExamplesTest {
         assertEquals(1 / (1 + 49 * Math.exp(-10)), model.particles[0][1], 1e-6, "the logistic curve from 0.02");
         assertEquals(1, model.particles[2][1], 1e-3, "too many goes down to the most");
     }
+
+    @Test
+    public void testSnowflakeExample() {
+        AtomAnimation.Flight flight = SnowflakeExample.create().flight();
+        flight.advance(15);
+        assertNotNull(StageTest.picture(flight, 1024, 700));
+    }
+
+    @Test
+    public void testElectronExample() {
+        LevelAnimation.Play play = ElectronExample.create().play();
+        play.advance(play.round());
+        assertEquals(List.of("656 nm", "486 nm", "434 nm"), play.photons().stream().map(LevelAnimation.Jump::light).toList());
+        assertNotNull(StageTest.picture(play, 1024, 700));
+    }
 }

@@ -2,6 +2,17 @@
 
 Every version of JQuanta Common, newest first. The version on top, with "Not released yet", is the one that is being made: add a line there for every change that you notice when you use it. Start a version with one sentence that sums it up: the page Development shows it on the line of that version.
 
+## 0.7.0 (Not released yet)
+
+Atoms: fly through a crystal, see the cloud of an electron, and watch it jump between its levels.
+
+### Added
+
+- `AtomAnimation`: atoms in space. You start between the atoms and fly out, until you see the whole molecule or crystal. It shows sticks between atoms that hold each other, and the cloud of an electron.
+- `LevelAnimation`: an electron that jumps between the levels of an atom. You see the photon that comes out or goes in, in its real color, and the lines in the spectrum.
+- `Crystal`: how the atoms of salt, diamond and ice are stacked, with their real distances.
+- `Hydrogen`: the energies of its electron, the light of every jump, and the places where you could find the electron.
+
 ## 0.6.1 (26 December 2026)
 
 The maps also work in a small window.
