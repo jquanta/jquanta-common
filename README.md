@@ -12,6 +12,8 @@ Every class works in three steps: create it, add points, show it. Add everything
 | `SimpleAnimation` | Things that move up, down and sideways |
 | `PlanetaryAnimation` | Stars, planets, moons and satellites |
 | `Animation3D` | Things that move in three directions |
+| `AtomAnimation` | A flight through a molecule or a crystal, or the cloud of an electron |
+| `LevelAnimation` | An electron that jumps between the levels of an atom, and the light that comes out |
 | `SimpleDrawing` | Shapes, without axes |
 | `GridAnimation` | A grid of cells that changes step by step with your rule, such as the Game of Life or measles in a town |
 | `WaveAnimation` | Waves along a line, their sum, and the places that never move |
