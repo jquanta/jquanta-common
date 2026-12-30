@@ -1,6 +1,7 @@
-package jquanta.common.charts;
+package jquanta.common.examples;
 
 import jquanta.common.atoms.Crystal;
+import jquanta.common.charts.AtomAnimation;
 import org.djunits.quantity.Angle;
 import org.djunits.quantity.Length;
 import org.djunits.vecmat.d3.Vector3;
@@ -19,7 +20,7 @@ public class SnowflakeExample {
     }
 
     /** The animation, before it is shown. The tests use it too. */
-    static AtomAnimation create() {
+    public static AtomAnimation create() {
         AtomAnimation ice = new AtomAnimation("Ice");
         Crystal crystal = Crystal.ice();
         for (int i = -7; i <= 7; i++) {

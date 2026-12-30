@@ -40,6 +40,10 @@ class LevelAnimationTest {
         assertFalse(up.down() || up.visible());
         assertEquals("122 nm, ultraviolet", up.light());
         assertEquals("1876 nm, infrared", new LevelAnimation.Jump("4", "3", Hydrogen.photon(4, 3).si).light());
+
+        // Hydrogen in space sends out this one
+        assertEquals("21.11 cm, microwaves", new LevelAnimation.Jump("up", "down", 9.4117e-25).light());
+        assertEquals("3.00 m, radio waves", new LevelAnimation.Jump("up", "down", 6.62607e-26).light());
     }
 
     @Test

@@ -1,5 +1,11 @@
-package jquanta.common.maps;
+package jquanta.common.examples;
 
+import jquanta.common.maps.ColorScale;
+import jquanta.common.maps.DutchGrid;
+import jquanta.common.maps.GeoCorridor;
+import jquanta.common.maps.GeoGrid;
+import jquanta.common.maps.GeoPolygon;
+import jquanta.common.maps.SimpleMap;
 import org.djunits.quantity.Length;
 
 /**

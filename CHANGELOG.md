@@ -6,6 +6,18 @@ Every version of JQuanta Common, newest first. The version on top, with "Not rel
 
 Not released yet.
 
+Examples that are easy to find, and an atomic clock.
+
+### Added
+
+- All examples are together in the package `jquanta.common.examples`, and the README has a table of them. They are still between the tests, so not in the library itself.
+- `CesiumAtomExample` and `CesiumClockExample`: how an atomic clock works. An atom of cesium catches a microwave, and you turn the dial until nearly all atoms do.
+- `SatelliteExample` and `TriangleExample`: the first examples of `Animation3D` and `SimpleDrawing`.
+
+### Changed
+
+- `LevelAnimation` can show levels that are very close together, with their energies in µeV. It knows microwaves and radio waves, and if all jumps go up, it leaves out the spectrum, because no light comes out.
+
 ## 0.7.0 (29 December 2026)
 
 Atoms: fly through a crystal, see the cloud of an electron, and watch it jump between its levels.

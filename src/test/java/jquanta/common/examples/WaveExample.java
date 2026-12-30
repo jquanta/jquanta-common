@@ -1,5 +1,7 @@
-package jquanta.common.charts;
+package jquanta.common.examples;
 
+import jquanta.common.charts.Slider;
+import jquanta.common.charts.WaveAnimation;
 import org.djunits.quantity.Duration;
 import org.djunits.quantity.Length;
 
@@ -14,7 +16,7 @@ public class WaveExample {
     }
 
     /** The animation, before it is shown. The tests use it too. */
-    static WaveAnimation create() {
+    public static WaveAnimation create() {
         double string = 0.65;
         double lowest = 110;
         double speed = 2 * string * lowest;

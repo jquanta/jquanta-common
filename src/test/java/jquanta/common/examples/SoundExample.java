@@ -1,4 +1,7 @@
-package jquanta.common.sound;
+package jquanta.common.examples;
+
+import jquanta.common.sound.Instrument;
+import jquanta.common.sound.SimpleSound;
 
 /// Four chords that thousands of songs use, on three instruments: C, G, A minor and F.
 public class SoundExample {

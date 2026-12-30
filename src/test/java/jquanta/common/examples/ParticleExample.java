@@ -1,5 +1,7 @@
-package jquanta.common.charts;
+package jquanta.common.examples;
 
+import jquanta.common.charts.ParticleAnimation;
+import jquanta.common.charts.Slider;
 import org.djunits.quantity.Length;
 import org.djunits.quantity.Speed;
 
@@ -14,7 +16,7 @@ public class ParticleExample {
     }
 
     /** The animation, before it is shown. The tests use it too. */
-    static ParticleAnimation create() {
+    public static ParticleAnimation create() {
         ParticleAnimation box = new ParticleAnimation("A + B becomes AB", Length.ofSi(1), Length.ofSi(0.6));
         Slider chance = box.addSlider("Chance to react", 0, 1, 0.3, "");
         box.addWall(Length.ofSi(0.5), Length.ofSi(0), Length.ofSi(0.5), Length.ofSi(0.26));

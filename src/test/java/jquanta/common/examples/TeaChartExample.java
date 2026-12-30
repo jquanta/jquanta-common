@@ -1,5 +1,6 @@
-package jquanta.common.charts;
+package jquanta.common.examples;
 
+import jquanta.common.charts.SimpleChart;
 import org.djunits.quantity.Duration;
 import org.djunits.quantity.Temperature;
 
@@ -11,18 +12,18 @@ import org.djunits.quantity.Temperature;
  */
 public class TeaChartExample {
 
-    static final double ROOM = 20;
-    static final double START = 90;
-    static final double DRINKABLE = 60;
+    public static final double ROOM = 20;
+    public static final double START = 90;
+    public static final double DRINKABLE = 60;
     /** After so many minutes, the difference with the room is e times as small. */
-    static final double MINUTES = 20;
+    public static final double MINUTES = 20;
 
     public static void main(String[] args) {
         create().show();
     }
 
     /** The chart, before it is shown. The tests use it too. */
-    static SimpleChart create() {
+    public static SimpleChart create() {
         SimpleChart tea = new SimpleChart("When can I drink my tea?");
         tea.setXAxis("Time", Duration.Unit.min);
         tea.setYAxis("Temperature", Temperature.Unit.degC);

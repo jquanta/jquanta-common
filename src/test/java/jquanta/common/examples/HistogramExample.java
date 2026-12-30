@@ -1,4 +1,6 @@
-package jquanta.common.charts;
+package jquanta.common.examples;
+
+import jquanta.common.charts.HistogramAnimation;
 
 import java.util.Random;
 
@@ -13,7 +15,7 @@ public class HistogramExample {
     }
 
     /** The animation, before it is shown. The tests use it too. */
-    static HistogramAnimation create() {
+    public static HistogramAnimation create() {
         Random random = new Random();
         HistogramAnimation dice = new HistogramAnimation("Two dice");
         dice.setWholeNumbers(2, 12);

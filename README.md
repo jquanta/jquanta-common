@@ -2,6 +2,38 @@
 
 **What all subjects of [Learn and play with science, in Java](https://jquanta.dev/) share.** [The architecture](https://jquanta.dev/docs/architecture.html) shows where it fits, and [the Javadoc](https://jquanta.dev/javadoc/common/) describes every class and method.
 
+## Examples
+
+For everything that you can show or play, there is a small program that you can run. They are in the package `jquanta.common.examples`, in the folder [src/test/java](src/test/java/jquanta/common/examples). They are not in the library itself, so download this repository to run them, from your editor or with:
+
+```
+./mvnw test-compile exec:java -Dexec.classpathScope=test \
+    -Dexec.mainClass=jquanta.common.examples.CesiumClockExample
+```
+
+| Example | Uses | What you see |
+|---|---|---|
+| `TeaChartExample` | `SimpleChart` | When can you drink your tea? |
+| `MoonLandingExample` | `SimpleAnimation` | A landing on the Moon |
+| `SolarSystemExample` | `PlanetaryAnimation` | The planets from Mercury to Jupiter |
+| `SatelliteExample` | `Animation3D` | A space station around the Earth |
+| `SnowflakeExample` | `AtomAnimation` | Why does a snowflake have six sides? |
+| `ElectronExample` | `LevelAnimation` | The electron of hydrogen jumps, and gives light |
+| `CesiumAtomExample` | `LevelAnimation` | An atom of cesium catches a microwave |
+| `CesiumClockExample` | `GridAnimation` | Turn the dial of an atomic clock, until nearly all atoms change |
+| `GridExample` | `GridAnimation` | Measles in a town |
+| `TriangleExample` | `SimpleDrawing` | Chance draws triangles in triangles |
+| `WaveExample` | `WaveAnimation` | A guitar string |
+| `ParticleExample` | `ParticleAnimation` | A and B meet, and become AB |
+| `HistogramExample` | `HistogramAnimation` | The sum of two dice |
+| `VectorFieldExample` | `VectorFieldAnimation` | A population that grows until its world is full |
+| `MapExample` | `SimpleMap` | The Afsluitdijk |
+| `MapGridExample` | `SimpleMap`, `GeoGrid` | How far is it to the Afsluitdijk? |
+| `MapAnimationExample` | `MapAnimation` | The waves of an earthquake near Japan |
+| `WorldMapExample` | `WorldMap` | Two ways to fly from Amsterdam to Vancouver |
+| `SoundExample` | `SimpleSound` | Four chords, on three instruments |
+| `SheetMusicExample` | `SheetMusic` | The start of the Ode to Joy |
+
 ## Charts and drawings
 
 Every class works in three steps: create it, add points, show it. Add everything before `show()`: after it, only `SimpleChart` still changes.
@@ -21,9 +53,9 @@ Every class works in three steps: create it, add points, show it. Add everything
 | `HistogramAnimation` | A bar chart that fills up, value by value, such as the sums of two dice |
 | `VectorFieldAnimation` | A field of arrows, with particles that follow them |
 
-The six new animations can have 2 sliders below them, which change your program while it plays. Each has an example between the tests, such as `GridExample`.
+The six new animations can have 2 sliders below them, which change your program while it plays.
 
-**Look closer:** in a `SimpleChart` and a `PlanetaryAnimation`, the wheel of your mouse zooms toward the mouse, and you drag the picture to move it. Call `noZoom()` before `show()` to always see everything. A `SimpleAnimation` and a `SimpleDrawing` always show everything, unless you call `allowZoom()` before `show()`. When you can zoom, the keys + and -, the arrows and 0 work too, like on a map, and so do the buttons below the picture. In a chart, you can also drag a box around a part, and you move it by dragging with Ctrl (Alt on a Mac). `Animation3D` always zooms, and has these keys and buttons too. `SolarSystemExample`, `MoonLandingExample` and `TeaChartExample`, between the tests, show it. With `setPicture()`, a ball in a `SimpleAnimation` can look like a rocket, a car or a lander, as in `MoonLandingExample`. With `showStars()`, a `PlanetaryAnimation` or a `SimpleAnimation` has a sky full of stars behind it. With `showSky()`, a `SimpleAnimation` has a sky that gets darker higher up, until you see the stars.
+**Look closer:** in a `SimpleChart` and a `PlanetaryAnimation`, the wheel of your mouse zooms toward the mouse, and you drag the picture to move it. Call `noZoom()` before `show()` to always see everything. A `SimpleAnimation` and a `SimpleDrawing` always show everything, unless you call `allowZoom()` before `show()`. When you can zoom, the keys + and -, the arrows and 0 work too, like on a map, and so do the buttons below the picture. In a chart, you can also drag a box around a part, and you move it by dragging with Ctrl (Alt on a Mac). `Animation3D` always zooms, and has these keys and buttons too. `SolarSystemExample`, `MoonLandingExample` and `TeaChartExample` show it. With `setPicture()`, a ball in a `SimpleAnimation` can look like a rocket, a car or a lander, as in `MoonLandingExample`. With `showStars()`, a `PlanetaryAnimation` or a `SimpleAnimation` has a sky full of stars behind it. With `showSky()`, a `SimpleAnimation` has a sky that gets darker higher up, until you see the stars.
 
 They are in the package `jquanta.common.charts`.
 
@@ -60,12 +92,7 @@ map.show();
 | `Coordinates` | Writes and reads 52° 5' 26.5" N, 5° 7' 17.0" E |
 | `DutchGrid` | A place in the grid of the Netherlands, in meters |
 
-They are in the package `jquanta.common.maps`, since version 0.2.0. `WorldMap`, and everything from `GreatCircle` to the end of the table, is new in version 0.6.0. `MapExample`, between the tests, is the program above. Run it from your editor, or with:
-
-```
-./mvnw test-compile exec:java -Dexec.classpathScope=test \
-    -Dexec.mainClass=jquanta.common.maps.MapExample
-```
+They are in the package `jquanta.common.maps`, since version 0.2.0. `WorldMap`, and everything from `GreatCircle` to the end of the table, is new in version 0.6.0. `MapExample` is the program above.
 
 **Look around:** drag the map. Zoom with the wheel of your mouse, a double click, or + and -. The arrows work too. Press 0 to see everything again.
 
@@ -96,7 +123,7 @@ Every note is a number, like the keys of a piano from left to right: 60 is the C
 
 `setLoudness(Loudness.VERY_SOFT)` makes all notes that you add after it very soft. There are six steps, from `VERY_SOFT` to `VERY_LOUD`. For smaller steps, give a number from 1 to 127.
 
-`SoundExample`, between the tests, plays four chords.
+`SoundExample` plays four chords.
 
 ### Sheet music
 
@@ -130,7 +157,7 @@ Do you have an animation that plays the same music already? Then `music.panel(..
 
 Do you draw a picture about keys? `SheetMusic.drawKey(...)` draws a short staff in it, with the sharps or flats of one key.
 
-It doesn't do everything yet: there are no slurs, no repeats, no changes of key or time halfway, and no more than two voices on one staff. `SheetMusicExample`, between the tests, plays the start of the Ode to Joy.
+It doesn't do everything yet: there are no slurs, no repeats, no changes of key or time halfway, and no more than two voices on one staff. `SheetMusicExample` plays the start of the Ode to Joy.
 
 All of this is in the package `jquanta.common.sound`.
 

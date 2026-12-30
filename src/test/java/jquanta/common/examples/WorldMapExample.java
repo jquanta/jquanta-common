@@ -1,6 +1,11 @@
-package jquanta.common.maps;
+package jquanta.common.examples;
 
 import jquanta.common.Rounded;
+import jquanta.common.maps.GeoPlace;
+import jquanta.common.maps.GreatCircle;
+import jquanta.common.maps.MapProjection;
+import jquanta.common.maps.RhumbLine;
+import jquanta.common.maps.WorldMap;
 import org.djunits.quantity.Length;
 
 /**

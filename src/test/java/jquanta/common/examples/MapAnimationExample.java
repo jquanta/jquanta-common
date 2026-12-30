@@ -1,5 +1,7 @@
-package jquanta.common.maps;
+package jquanta.common.examples;
 
+import jquanta.common.maps.GeoPlace;
+import jquanta.common.maps.MapAnimation;
 import org.djunits.quantity.Duration;
 import org.djunits.quantity.Speed;
 
@@ -19,7 +21,7 @@ public class MapAnimationExample {
     }
 
     /** The animation, before it is shown. The tests use it too. */
-    static MapAnimation create() {
+    public static MapAnimation create() {
         GeoPlace center = new GeoPlace(38.3, 142.4);
 
         MapAnimation map = new MapAnimation("An earthquake near Japan");
