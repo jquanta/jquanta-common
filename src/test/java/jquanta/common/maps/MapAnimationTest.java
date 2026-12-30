@@ -1,7 +1,7 @@
 package jquanta.common.maps;
 
 import jquanta.common.charts.Slider;
-import jquanta.common.examples.MapAnimationExample;
+import jquanta.common.example.MapAnimationExample;
 import org.djunits.quantity.Duration;
 import org.djunits.quantity.Length;
 import org.djunits.quantity.Speed;

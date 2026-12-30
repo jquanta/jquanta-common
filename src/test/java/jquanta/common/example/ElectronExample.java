@@ -1,4 +1,4 @@
-package jquanta.common.examples;
+package jquanta.common.example;
 
 import jquanta.common.atoms.Hydrogen;
 import jquanta.common.charts.LevelAnimation;

@@ -1,4 +1,4 @@
-package jquanta.common.examples;
+package jquanta.common.example;
 
 import jquanta.common.sound.Clef;
 import jquanta.common.sound.Loudness;

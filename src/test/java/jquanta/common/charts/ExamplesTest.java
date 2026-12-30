@@ -1,6 +1,6 @@
 package jquanta.common.charts;
 
-import jquanta.common.examples.*;
+import jquanta.common.example.*;
 import org.jfree.chart.plot.XYPlot;
 import org.jfree.data.xy.XYDataset;
 import org.junit.jupiter.api.Test;
@@ -206,7 +206,7 @@ public class ExamplesTest {
     @Test
     public void testReadmeNamesEveryExample() throws IOException {
         String readme = Files.readString(Path.of("README.md"));
-        try (Stream<Path> files = Files.list(Path.of("src/test/java/jquanta/common/examples"))) {
+        try (Stream<Path> files = Files.list(Path.of("src/test/java/jquanta/common/example"))) {
             List<String> missing = files.map(file -> file.getFileName().toString().replace(".java", ""))
                     .filter(name -> name.endsWith("Example") && !readme.contains("| `" + name + "` |")).toList();
             assertEquals(List.of(), missing);

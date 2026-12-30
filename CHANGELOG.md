@@ -10,7 +10,7 @@ Examples that are easy to find, and an atomic clock.
 
 ### Added
 
-- All examples are together in the package `jquanta.common.examples`, and the README has a table of them. They are still between the tests, so not in the library itself.
+- All examples are together in the package `jquanta.common.example`, and the README has a table of them. They are still between the tests, so not in the library itself.
 - `CesiumAtomExample` and `CesiumClockExample`: how an atomic clock works. An atom of cesium catches a microwave, and you turn the dial until nearly all atoms do.
 - `SatelliteExample` and `TriangleExample`: the first examples of `Animation3D` and `SimpleDrawing`.
 

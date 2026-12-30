@@ -1,4 +1,4 @@
-package jquanta.common.examples;
+package jquanta.common.example;
 
 import jquanta.common.atoms.Crystal;
 import jquanta.common.charts.AtomAnimation;

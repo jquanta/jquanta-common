@@ -4,11 +4,11 @@
 
 ## Examples
 
-For everything that you can show or play, there is a small program that you can run. They are in the package `jquanta.common.examples`, in the folder [src/test/java](src/test/java/jquanta/common/examples). They are not in the library itself, so download this repository to run them, from your editor or with:
+For everything that you can show or play, there is a small program that you can run. They are in the package `jquanta.common.example`, in the folder [src/test/java](src/test/java/jquanta/common/example). They are not in the library itself, so download this repository to run them, from your editor or with:
 
 ```
 ./mvnw test-compile exec:java -Dexec.classpathScope=test \
-    -Dexec.mainClass=jquanta.common.examples.CesiumClockExample
+    -Dexec.mainClass=jquanta.common.example.CesiumClockExample
 ```
 
 | Example | Uses | What you see |

@@ -1,4 +1,4 @@
-package jquanta.common.examples;
+package jquanta.common.example;
 
 import jquanta.common.charts.SimpleAnimation;
 import org.djunits.quantity.Duration;

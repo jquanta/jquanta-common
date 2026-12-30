@@ -1,4 +1,4 @@
-package jquanta.common.examples;
+package jquanta.common.example;
 
 import jquanta.common.charts.Slider;
 import jquanta.common.charts.VectorFieldAnimation;
