@@ -1,13 +1,21 @@
 package jquanta.common.charts;
 
+import jquanta.common.example.*;
 import org.jfree.chart.plot.XYPlot;
 import org.jfree.data.xy.XYDataset;
 import org.junit.jupiter.api.Test;
 
+import java.awt.*;
 import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Stream;
 
+import static org.djunits.util.Constants.PLANCK;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -156,5 +164,52 @@ public class ExamplesTest {
         play.advance(play.round());
         assertEquals(List.of("656 nm", "486 nm", "434 nm"), play.photons().stream().map(LevelAnimation.Jump::light).toList());
         assertNotNull(StageTest.picture(play, 1024, 700));
+    }
+
+    @Test
+    public void testCesiumAtomExample() {
+        LevelAnimation.Play play = CesiumAtomExample.create().play();
+        assertEquals("-38.0 µeV", play.energyText(-PLANCK.si * CesiumAtomExample.WAVES_PER_SECOND));
+        assertEquals("0.0 µeV", play.energyText(0));
+        play.advance(play.round() + 1);
+        assertEquals(List.of(), play.photons(), "it only catches photons");
+        assertNotNull(StageTest.picture(play, 1024, 700));
+    }
+
+    @Test
+    public void testCesiumClockExample() {
+        assertEquals(1, CesiumClockExample.chance(0), 1e-12, "the right frequency changes every atom");
+        assertEquals(CesiumClockExample.chance(-2), CesiumClockExample.chance(2), 1e-12);
+        for (double wrong = 1.5; wrong <= 5; wrong += 0.01) {
+            assertTrue(CesiumClockExample.chance(wrong) < 0.13, "few atoms change at " + wrong + " Hz too many");
+        }
+        GridAnimation.Model model = CesiumClockExample.create().new Model();
+        play(model, 2, 1);
+        double changed = Arrays.stream(model.now).flatMapToDouble(Arrays::stream).sum();
+        assertEquals(1000 * CesiumClockExample.chance(3), changed, 60, "the dial starts at the wrong place");
+    }
+
+    @Test
+    public void testSatelliteExample() {
+        assertEquals(92.8, SatelliteExample.roundInSeconds() / 60, 0.2, "about 93 minutes, like the real one");
+        assertNotNull(SatelliteExample.create());
+    }
+
+    @Test
+    public void testTriangleExample() {
+        BufferedImage drawing = TriangleExample.create().createImage(600, 600);
+        // The middle of the triangle stays empty
+        assertEquals(Color.WHITE.getRGB(), drawing.getRGB(300, 330));
+    }
+
+    /** Every example is in the table of the README, so you can find it. */
+    @Test
+    public void testReadmeNamesEveryExample() throws IOException {
+        String readme = Files.readString(Path.of("README.md"));
+        try (Stream<Path> files = Files.list(Path.of("src/test/java/jquanta/common/example"))) {
+            List<String> missing = files.map(file -> file.getFileName().toString().replace(".java", ""))
+                    .filter(name -> name.endsWith("Example") && !readme.contains("| `" + name + "` |")).toList();
+            assertEquals(List.of(), missing);
+        }
     }
 }

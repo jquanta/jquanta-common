@@ -1,6 +1,8 @@
-package jquanta.common.maps;
+package jquanta.common.example;
 
 import jquanta.common.Rounded;
+import jquanta.common.maps.GeoCorridor;
+import jquanta.common.maps.SimpleMap;
 import org.djunits.quantity.Length;
 
 /**

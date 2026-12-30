@@ -1,5 +1,7 @@
-package jquanta.common.charts;
+package jquanta.common.example;
 
+import jquanta.common.charts.GridAnimation;
+import jquanta.common.charts.Slider;
 import org.djunits.quantity.Duration;
 
 import java.awt.Color;
@@ -20,7 +22,7 @@ public class GridExample {
     }
 
     /** The animation, before it is shown. The tests use it too. */
-    static GridAnimation create() {
+    public static GridAnimation create() {
         GridAnimation town = new GridAnimation("Measles in a town", 120, 160);
         Slider vaccinated = town.addSlider("Vaccinated", 0, 100, 30, "%");
         Slider infect = town.addSlider("Chance to infect", 0, 100, 30, "% a day");

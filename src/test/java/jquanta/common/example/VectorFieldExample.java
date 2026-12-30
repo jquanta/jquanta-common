@@ -1,5 +1,7 @@
-package jquanta.common.charts;
+package jquanta.common.example;
 
+import jquanta.common.charts.Slider;
+import jquanta.common.charts.VectorFieldAnimation;
 import org.djunits.quantity.Duration;
 
 /**
@@ -14,7 +16,7 @@ public class VectorFieldExample {
     }
 
     /** The animation, before it is shown. The tests use it too. */
-    static VectorFieldAnimation create() {
+    public static VectorFieldAnimation create() {
         VectorFieldAnimation growth = new VectorFieldAnimation("Logistic growth", 0, 10, 0, 1.5);
         Slider rate = growth.addSlider("Growth rate", 0, 2, 1, "per year");
         growth.setField((x, y) -> new VectorFieldAnimation.Arrow(1, rate.value() * y * (1 - y)));

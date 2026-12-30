@@ -1,4 +1,8 @@
-package jquanta.common.sound;
+package jquanta.common.example;
+
+import jquanta.common.sound.Clef;
+import jquanta.common.sound.Loudness;
+import jquanta.common.sound.SheetMusic;
 
 import java.awt.Color;
 

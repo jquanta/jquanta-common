@@ -1,5 +1,6 @@
-package jquanta.common.charts;
+package jquanta.common.example;
 
+import jquanta.common.charts.PlanetaryAnimation;
 import org.djunits.quantity.Duration;
 import org.djunits.quantity.Length;
 
@@ -13,15 +14,15 @@ import java.awt.*;
 public class SolarSystemExample {
 
     /** The distance from the Earth to the Sun, in kilometers. */
-    static final double AU = 149_597_870.7;
-    static final double HOURS_PER_DAY = 24;
+    public static final double AU = 149_597_870.7;
+    public static final double HOURS_PER_DAY = 24;
 
     public static void main(String[] args) {
         create().show();
     }
 
     /** The animation, before it is shown. The tests use it too. */
-    static PlanetaryAnimation create() {
+    public static PlanetaryAnimation create() {
         PlanetaryAnimation solarSystem = new PlanetaryAnimation("The inner planets and Jupiter");
         solarSystem.addPoint("Sun", hours(0), km(0), km(0));
         solarSystem.setRadius("Sun", km(696_000));

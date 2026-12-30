@@ -1,6 +1,7 @@
-package jquanta.common.charts;
+package jquanta.common.example;
 
 import jquanta.common.atoms.Hydrogen;
+import jquanta.common.charts.LevelAnimation;
 
 /**
  * The electron of hydrogen falls to rung 2, and every fall gives light of its own color. Run it to see what LevelAnimation can do.
@@ -12,7 +13,7 @@ public class ElectronExample {
     }
 
     /** The animation, before it is shown. The tests use it too. */
-    static LevelAnimation create() {
+    public static LevelAnimation create() {
         LevelAnimation hydrogen = new LevelAnimation("Hydrogen");
         for (int rung = 2; rung <= 5; rung++) {
             hydrogen.addLevel("" + rung, Hydrogen.energy(rung));

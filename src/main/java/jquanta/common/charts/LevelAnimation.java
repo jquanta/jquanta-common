@@ -30,7 +30,10 @@ import static org.djunits.util.Constants.PLANCK;
 /// ```
 ///
 /// The levels are drawn to scale. Below them, every photon that came out leaves a line in the spectrum. With [#setCloud], you also
-/// see the cloud of the electron, and how it changes.
+/// see the cloud of the electron, and how it changes. If all jumps go up, no light comes out, so there is no spectrum.
+///
+/// Are two levels very close together, such as those of the cesium clock? Then only the difference counts: give the highest one
+/// the energy 0.
 public final class LevelAnimation {
 
     private static final double REST = 1.0;
@@ -40,6 +43,11 @@ public final class LevelAnimation {
     private static final double OTHER_ATOM = 0.8;
     private static final double SHORTEST = 380e-9;
     private static final double LONGEST = 750e-9;
+    /// From this wavelength on, in meters, it is not infrared anymore, but microwaves, and then radio waves.
+    private static final double MICROWAVES = 1e-3;
+    private static final double RADIO_WAVES = 1;
+    /// If all levels are within this energy, in eV, their energies are shown in µeV.
+    private static final double VERY_CLOSE = 0.01;
     /// For light that people can't see.
     private static final Color INVISIBLE = new Color(0xA9B2C8);
     private static final Color ELECTRON = new Color(0x4C9DFF);
@@ -59,7 +67,7 @@ public final class LevelAnimation {
         this.title = title;
     }
 
-    /// Adds a level with this energy. It is below zero, because the electron can't leave the atom.
+    /// Adds a level with this energy. It is not above zero, because the electron can't leave the atom.
     public void addLevel(String name, Energy energy) {
         notShownYet();
         if (!Double.isFinite(energy.si)) {
@@ -150,6 +158,12 @@ public final class LevelAnimation {
         }
 
         String light() {
+            if (wavelength() >= RADIO_WAVES) {
+                return String.format(Locale.ENGLISH, "%.2f m, radio waves", wavelength());
+            }
+            if (wavelength() >= MICROWAVES) {
+                return String.format(Locale.ENGLISH, "%.2f cm, microwaves", wavelength() * 100);
+            }
             double nanometers = wavelength() * 1e9;
             String kind = visible() ? "" : wavelength() < SHORTEST ? ", ultraviolet" : ", infrared";
             return String.format(Locale.ENGLISH, "%.0f nm%s", nanometers, kind);
@@ -268,13 +282,16 @@ public final class LevelAnimation {
             g.drawString(title, PlanetaryAnimation.MARGIN, PlanetaryAnimation.MARGIN + 16);
 
             Scene scene = scene();
-            int bottom = height - 150;
+            boolean lightComesOut = jumps.stream().anyMatch(Jump::down);
+            int bottom = height - (lightComesOut ? 150 : 50);
             double atomX = width * 0.6;
             double atomY = (60 + bottom) / 2.0;
             drawAtom(g, width, height, scene, atomX, atomY, 0.46 * (bottom - 60));
             drawLadder(g, scene, 100, (int) (width * 0.3), 110, bottom - 25);
             drawPhoton(g, width, scene, atomX, atomY);
-            drawSpectrum(g, PlanetaryAnimation.MARGIN, width - PlanetaryAnimation.MARGIN, height - 95, 45);
+            if (lightComesOut) {
+                drawSpectrum(g, PlanetaryAnimation.MARGIN, width - PlanetaryAnimation.MARGIN, height - 95, 45);
+            }
         }
 
         /// How well you see the electron: it fades if you go to another atom.
@@ -327,8 +344,7 @@ public final class LevelAnimation {
                 g.draw(new Line2D.Double(left - 14, text, left, y));
                 g.draw(new Line2D.Double(right, y, right + 14, text));
                 g.drawString(level.getKey(), left - 20 - metrics.stringWidth(level.getKey()), (float) text + 5);
-                g.drawString(String.format(Locale.ENGLISH, "%.2f eV", Energy.ofSi(level.getValue()).getInUnit(Energy.Unit.eV)),
-                        right + 18, (float) text + 5);
+                g.drawString(energyText(level.getValue()), right + 18, (float) text + 5);
             }
 
             double jumped = scene.jumped(now());
@@ -344,6 +360,14 @@ public final class LevelAnimation {
             g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) visible(scene)));
             PlanetaryAnimation.drawBody(g, new Point2D.Double(middle, from + jumped * (to - from)), 9, ELECTRON);
             g.setComposite(before);
+        }
+
+        /// An energy in joule, in a unit in which you see the difference between the levels.
+        String energyText(double energy) {
+            double electronvolts = Energy.ofSi(energy).getInUnit(Energy.Unit.eV);
+            boolean close = Energy.ofSi(highest - lowest).getInUnit(Energy.Unit.eV) < VERY_CLOSE;
+            return close ? String.format(Locale.ENGLISH, "%.1f µeV", electronvolts * 1e6)
+                    : String.format(Locale.ENGLISH, "%.2f eV", electronvolts);
         }
 
         /// A photon flies from the atom to the right, or from the left to the atom.
